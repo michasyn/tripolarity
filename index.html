@@ -1,0 +1,1521 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Tripolarity</title>
+    <meta
+      name="description"
+      content="Eine interaktive 3D-Szene eines schwebenden Kleeblattknotens (Trefoil Knot) mit fließendem Drei-Farben-Shader, natürlicher Dreh-Physik und dynamischer Web Audio API Klanglandschaft."
+    />
+    <meta property="og:title" content="Tripolarity" />
+    <meta
+      property="og:description"
+      content="Interaktiver 3D-Kleeblattknoten mit endlos fließendem Farbverlauf und Echtzeit-Synthese über die Web Audio API."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Typografie: Outfit (Display) & Plus Jakarta Sans (UI) mit sauberem System-Fallback -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Import Map: Sorgt dafür, dass Three.js-Addons (OrbitControls, RoomEnvironment) dieselbe Three.js-Instanz vom CDN teilen -->
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+
+    <style>
+      /* =====================================================================
+         BASIS & ATMOSPHÄRISCHER HINTERGRUND
+         Fast schwarzer Raum mit dezentem, dunklem radialem Farbverlauf
+         ===================================================================== */
+      :root {
+        --bg-center: #12172a;
+        --bg-mid: #080b14;
+        --bg-edge: #020306;
+        --text-primary: #f2f5fc;
+        --text-muted: rgba(214, 224, 245, 0.68);
+        --surface-btn: rgba(11, 15, 26, 0.82);
+        --surface-btn-hover: rgba(20, 26, 44, 0.92);
+        --border-subtle: rgba(255, 255, 255, 0.16);
+        --border-hover: rgba(255, 255, 255, 0.34);
+        --focus-ring: rgba(120, 175, 255, 0.85);
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background-color: var(--bg-edge);
+        background-image:
+          radial-gradient(
+            circle at 50% 48%,
+            var(--bg-center) 0%,
+            var(--bg-mid) 46%,
+            var(--bg-edge) 100%
+          );
+        color: var(--text-primary);
+        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        user-select: none;
+        -webkit-user-select: none;
+        touch-action: none;
+      }
+
+      /* =====================================================================
+         3D CANVAS CONTAINER
+         ===================================================================== */
+      #canvas-container {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 1;
+        cursor: grab;
+      }
+
+      #canvas-container.is-dragging {
+        cursor: grabbing;
+      }
+
+      #canvas-container canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        outline: none;
+      }
+
+      /* =====================================================================
+         SEMANTISCHES UI-OVERLAY (Z-INDEX ÜBER DEM CANVAS)
+         ===================================================================== */
+      .ui-layer {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        align-items: center;
+        padding:
+          max(28px, env(safe-area-inset-top, 28px))
+          max(24px, env(safe-area-inset-right, 24px))
+          max(28px, env(safe-area-inset-bottom, 28px))
+          max(24px, env(safe-area-inset-left, 24px));
+      }
+
+      /* Moderner, eleganter Titel oben */
+      .scene-header {
+        text-align: center;
+        max-width: min(680px, 92vw);
+        pointer-events: auto;
+      }
+
+      .scene-title {
+        font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        font-size: clamp(1.45rem, 3.1vw, 2.35rem);
+        font-weight: 400;
+        letter-spacing: 0.04em;
+        line-height: 1.2;
+        color: var(--text-primary);
+        text-wrap: balance;
+        text-shadow: 0 2px 24px rgba(0, 0, 0, 0.65);
+      }
+
+      /* =====================================================================
+         ZENTRALER "SOUND AKTIVIEREN"-BUTTON MIT DEZENTEM PULSIEREN
+         ===================================================================== */
+      .center-cta-wrapper {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        transition:
+          opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1),
+          transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .center-cta-wrapper.is-hidden {
+        opacity: 0;
+        transform: scale(0.92);
+        pointer-events: none;
+      }
+
+      .sound-activate-btn {
+        position: relative;
+        pointer-events: auto;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        min-height: 52px;
+        padding: 14px 30px;
+        border-radius: 999px;
+        border: 1px solid var(--border-subtle);
+        background: var(--surface-btn);
+        color: var(--text-primary);
+        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+        font-size: 0.96rem;
+        font-weight: 500;
+        letter-spacing: 0.03em;
+        white-space: nowrap;
+        cursor: pointer;
+        box-shadow:
+          0 12px 38px rgba(0, 0, 0, 0.55),
+          inset 0 1px 0 rgba(255, 255, 255, 0.14);
+        transition:
+          transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+          background-color 0.2s ease,
+          border-color 0.2s ease,
+          box-shadow 0.25s ease;
+        animation: gentle-breathe 3.4s ease-in-out infinite;
+      }
+
+      /* Sanfter äußerer Puls-Ring (nur Compositor-Properties: transform & opacity) */
+      .sound-activate-btn::before {
+        content: '';
+        position: absolute;
+        inset: -1px;
+        border-radius: inherit;
+        border: 1px solid rgba(170, 200, 255, 0.42);
+        pointer-events: none;
+        animation: pulse-ring 3.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+      }
+
+      .sound-activate-btn:hover {
+        background: var(--surface-btn-hover);
+        border-color: var(--border-hover);
+        transform: scale(1.03);
+        box-shadow:
+          0 16px 46px rgba(0, 0, 0, 0.65),
+          0 0 28px rgba(96, 148, 255, 0.2),
+          inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      }
+
+      .sound-activate-btn:active {
+        transform: scale(0.97);
+      }
+
+      .sound-activate-btn:focus-visible,
+      .audio-toggle-btn:focus-visible {
+        outline: 2px solid var(--focus-ring);
+        outline-offset: 4px;
+      }
+
+      .center-cta-wrapper.is-hidden .sound-activate-btn {
+        pointer-events: none;
+      }
+
+      .sound-icon {
+        width: 19px;
+        height: 19px;
+        flex-shrink: 0;
+        opacity: 0.92;
+      }
+
+      @keyframes gentle-breathe {
+        0%,
+        100% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.028);
+        }
+      }
+
+      @keyframes pulse-ring {
+        0% {
+          transform: scale(1);
+          opacity: 0.58;
+        }
+        70% {
+          transform: scale(1.18, 1.42);
+          opacity: 0;
+        }
+        100% {
+          transform: scale(1.18, 1.42);
+          opacity: 0;
+        }
+      }
+
+      /* =====================================================================
+         FUSSZEILE: DEZENTE ANLEITUNG & UNAUFDRINGLICHER TON-SCHALTER
+         ===================================================================== */
+      .scene-footer {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .footer-spacer {
+        display: block;
+      }
+
+      .scene-hint {
+        grid-column: 2;
+        text-align: center;
+        font-size: clamp(0.84rem, 1.4vw, 0.94rem);
+        font-weight: 400;
+        letter-spacing: 0.03em;
+        color: var(--text-muted);
+        text-shadow: 0 1px 12px rgba(0, 0, 0, 0.75);
+        pointer-events: auto;
+      }
+
+      /* Dezenter Stummschalten-Button nach Sound-Aktivierung */
+      .footer-actions {
+        grid-column: 3;
+        justify-self: end;
+        display: flex;
+        align-items: center;
+      }
+
+      .audio-toggle-btn {
+        pointer-events: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 40px;
+        padding: 8px 16px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(10, 14, 24, 0.72);
+        color: var(--text-primary);
+        font-family: inherit;
+        font-size: 0.82rem;
+        font-weight: 500;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+        cursor: pointer;
+        opacity: 0;
+        transform: translateY(8px);
+        transition:
+          opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+          transform 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+          background-color 0.2s ease,
+          border-color 0.2s ease;
+      }
+
+      .audio-toggle-btn.is-visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      .audio-toggle-btn:not(.is-visible) {
+        pointer-events: none;
+      }
+
+      .audio-toggle-btn:hover {
+        background: rgba(20, 26, 44, 0.88);
+        border-color: rgba(255, 255, 255, 0.28);
+      }
+
+      /* WebGL-Fallback-Hinweis (nur sichtbar, falls WebGL nicht verfügbar ist) */
+      .webgl-fallback {
+        position: fixed;
+        inset: 0;
+        z-index: 30;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+        background: radial-gradient(circle at 50% 50%, #14192e 0%, #05070e 100%);
+      }
+
+      .webgl-fallback.is-visible {
+        display: flex;
+      }
+
+      .webgl-fallback-card {
+        max-width: 440px;
+        padding: 28px 32px;
+        border-radius: 16px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(12, 16, 28, 0.88);
+      }
+
+      .webgl-fallback-card h2 {
+        font-family: 'Outfit', sans-serif;
+        font-size: 1.25rem;
+        font-weight: 500;
+        margin-bottom: 10px;
+      }
+
+      .webgl-fallback-card p {
+        font-size: 0.92rem;
+        line-height: 1.6;
+        color: var(--text-muted);
+      }
+
+      /* Responsives Mobile-Verhalten */
+      @media (max-width: 640px) {
+        .ui-layer {
+          padding:
+            max(20px, env(safe-area-inset-top, 20px))
+            16px
+            max(20px, env(safe-area-inset-bottom, 20px))
+            16px;
+        }
+
+        .scene-footer {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 12px;
+        }
+
+        .footer-spacer {
+          display: none;
+        }
+
+        .footer-actions {
+          justify-self: center;
+        }
+
+        .audio-toggle-btn {
+          min-height: 44px;
+          padding: 10px 18px;
+        }
+      }
+
+      /* Barrierefreiheit: Reduzierte Bewegung respektieren */
+      @media (prefers-reduced-motion: reduce) {
+        .sound-activate-btn,
+        .sound-activate-btn::before {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <!-- Isolierter Mount-Container für den WebGL-Canvas -->
+    <div id="canvas-container" aria-label="Interaktive 3D-Ansicht des Kleeblattknotens"></div>
+
+    <!-- Semantisches UI-Overlay -->
+    <div class="ui-layer">
+      <header class="scene-header">
+        <h1 class="scene-title">Tripolarity</h1>
+      </header>
+
+      <footer class="scene-footer">
+        <span class="footer-spacer" aria-hidden="true"></span>
+        <p class="scene-hint">Ziehen zum Drehen und Klingen lassen</p>
+        <div class="footer-actions">
+          <button
+            id="audio-toggle-btn"
+            class="audio-toggle-btn"
+            type="button"
+            aria-pressed="true"
+            aria-label="Ton stummschalten"
+          >
+            <svg
+              id="audio-toggle-icon"
+              class="sound-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <span id="audio-toggle-label">Ton an</span>
+          </button>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Zentraler Start-Button für Web Audio API (blendet nach Klick elegant aus) -->
+    <div id="center-cta-wrapper" class="center-cta-wrapper">
+      <button
+        id="sound-activate-btn"
+        class="sound-activate-btn"
+        type="button"
+        aria-label="Interaktiven Sound aktivieren"
+      >
+        <svg
+          class="sound-icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <span>Sound aktivieren</span>
+      </button>
+    </div>
+
+    <!-- Graceful WebGL-Fallback -->
+    <div id="webgl-fallback" class="webgl-fallback" role="alert">
+      <div class="webgl-fallback-card">
+        <h2>3D-Ansicht nicht verfügbar</h2>
+        <p>
+          Ihr Browser oder Ihr Gerät unterstützt derzeit kein WebGL. Bitte aktivieren Sie die
+          Hardwarebeschleunigung oder verwenden Sie einen aktuellen Browser.
+        </p>
+      </div>
+    </div>
+
+    <!-- Hauptanwendung: Three.js 3D-Szene + Custom Shader + Web Audio API Synthesizer -->
+    <script type="module">
+      import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+      import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js';
+      import { RoomEnvironment } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js';
+
+      /* =====================================================================
+         1. SOFTWARE-WEBGL-ERKENNUNG & SYSTEM-PRÄFERENZEN
+         Schützt CPU-basierte WebGL-Umgebungen durch gezieltes Frame-Pacing,
+         ohne Szene, Geometrie oder Logik zu verändern.
+         ===================================================================== */
+      const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      function detectWebGLCapabilities() {
+        const probeCanvas = document.createElement('canvas');
+        const gl =
+          probeCanvas.getContext('webgl2') ||
+          probeCanvas.getContext('webgl') ||
+          probeCanvas.getContext('experimental-webgl');
+
+        if (!gl) {
+          return { supported: false, isSoftwareGl: false };
+        }
+
+        const debugExt = gl.getExtension('WEBGL_debug_renderer_info');
+        const rendererParam = debugExt ? debugExt.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+        const rendererName = String(gl.getParameter(rendererParam) || '');
+        const isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(
+          rendererName,
+        );
+
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        return { supported: true, isSoftwareGl };
+      }
+
+      const webglCaps = detectWebGLCapabilities();
+      if (!webglCaps.supported) {
+        document.getElementById('webgl-fallback').classList.add('is-visible');
+        throw new Error('WebGL wird nicht unterstützt.');
+      }
+      const isSoftwareGl = webglCaps.isSoftwareGl;
+
+      /* =====================================================================
+         2. INTERAKTIVER WEB AUDIO API SYNTHESIZER
+         Erzeugt in Echtzeit ohne externe Audiodateien:
+         - Einen warmen, meditativen Ambient-Drohnen-/Pad-Klangteppich
+         - Einen geschwindigkeitsabhängigen harmonischen Schimmer + Filter-Öffnung
+         - Sanfte, räumlich gepannte Oberton-Glocken beim schnellen Drehen
+         ===================================================================== */
+      class KnotSoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.isInitialized = false;
+          this.isMuted = false;
+
+          // Audio-Knoten-Referenzen
+          this.masterGain = null;
+          this.ambientFilter = null;
+          this.ambientGain = null;
+          this.shimmerFilter = null;
+          this.shimmerGain = null;
+          this.reverbNode = null;
+
+          // Oszillator-Arrays für dynamische Tonhöhen-/Obertonmodulation
+          this.shimmerOscillators = [];
+          this.shimmerBaseFreqs = [293.66, 440.0, 554.37, 659.25, 880.0]; // D4, A4, C#5, E5, A5 (D-Maj9)
+          this.chimeScale = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66]; // D5-Pentatonik
+
+          this.lastChimeTime = 0;
+          this.chimeStep = 0;
+        }
+
+        /**
+         * Erzeugt eine prozedurale Stereo-Impulsantwort für einen warmen,
+         * weitläufigen meditativen Hall (ConvolverNode).
+         */
+        createReverbImpulse(ctx, duration = 3.2, decay = 2.6) {
+          const sampleRate = ctx.sampleRate;
+          const length = Math.floor(sampleRate * duration);
+          const impulse = ctx.createBuffer(2, length, sampleRate);
+
+          for (let ch = 0; ch < 2; ch++) {
+            const channelData = impulse.getChannelData(ch);
+            let prev = 0;
+            for (let i = 0; i < length; i++) {
+              const t = i / length;
+              // Weiches Einschwingen am Anfang + exponentieller Ausklang
+              const envelope = Math.pow(1 - t, decay) * Math.min(1, i / (sampleRate * 0.03));
+              // Ein-Pol-Tiefpass glättet das Rauschen zu samtigem Hall
+              const white = Math.random() * 2 - 1;
+              prev = prev * 0.62 + white * 0.38;
+              channelData[i] = prev * envelope;
+            }
+          }
+          return impulse;
+        }
+
+        /**
+         * Initialisiert und startet die komplette Klangsynthese nach Benutzerklick.
+         */
+        async activate() {
+          if (!this.isInitialized) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioCtx();
+
+            const now = this.ctx.currentTime;
+
+            // Master-Kette mit sanftem Kompressor gegen Übersteuerung
+            const compressor = this.ctx.createDynamicsCompressor();
+            compressor.threshold.setValueAtTime(-16, now);
+            compressor.knee.setValueAtTime(24, now);
+            compressor.ratio.setValueAtTime(4, now);
+            compressor.attack.setValueAtTime(0.02, now);
+            compressor.release.setValueAtTime(0.25, now);
+
+            this.masterGain = this.ctx.createGain();
+            this.masterGain.gain.setValueAtTime(0.0001, now);
+            this.masterGain.gain.exponentialRampToValueAtTime(0.62, now + 1.8);
+
+            // Stereo-Hall (Parallel-Mix: Trocken + Nass)
+            this.reverbNode = this.ctx.createConvolver();
+            this.reverbNode.buffer = this.createReverbImpulse(this.ctx, 3.4, 2.7);
+
+            const reverbSendGain = this.ctx.createGain();
+            reverbSendGain.gain.setValueAtTime(0.55, now);
+
+            const dryBus = this.ctx.createGain();
+            dryBus.gain.setValueAtTime(0.85, now);
+
+            dryBus.connect(compressor);
+            reverbSendGain.connect(this.reverbNode);
+            this.reverbNode.connect(compressor);
+            compressor.connect(this.masterGain);
+            this.masterGain.connect(this.ctx.destination);
+
+            this.dryBus = dryBus;
+            this.reverbSendGain = reverbSendGain;
+
+            // --- SCHICHT A: BERUHIGENDES AMBIENT-PAD / DROHNE ---
+            this.ambientFilter = this.ctx.createBiquadFilter();
+            this.ambientFilter.type = 'lowpass';
+            this.ambientFilter.frequency.setValueAtTime(320, now);
+            this.ambientFilter.Q.setValueAtTime(1.1, now);
+
+            this.ambientGain = this.ctx.createGain();
+            this.ambientGain.gain.setValueAtTime(0.32, now);
+
+            this.ambientFilter.connect(this.ambientGain);
+            this.ambientGain.connect(dryBus);
+            this.ambientGain.connect(reverbSendGain);
+
+            // Langsamer Atem-LFO für organische Bewegung im Tiefpassfilter
+            const breathLfo = this.ctx.createOscillator();
+            const breathDepth = this.ctx.createGain();
+            breathLfo.type = 'sine';
+            breathLfo.frequency.setValueAtTime(0.085, now); // ~12 Sekunden pro Atemzug
+            breathDepth.gain.setValueAtTime(65, now);
+            breathLfo.connect(breathDepth);
+            breathDepth.connect(this.ambientFilter.frequency);
+            breathLfo.start(now);
+
+            // Überlagerte Sinus- und Dreieck-Oszillatoren (harmonischer D-Grundakkord)
+            const droneVoices = [
+              { type: 'sine', freq: 73.42, detune: 0, gain: 0.42 }, // D2 Sub-Fundament
+              { type: 'triangle', freq: 110.0, detune: -3, gain: 0.16 }, // A2 Quinte
+              { type: 'sine', freq: 146.83, detune: -4, gain: 0.22 }, // D3 Oktave links
+              { type: 'sine', freq: 146.83, detune: 5, gain: 0.22 }, // D3 Oktave rechts (sanfte Schwebung)
+              { type: 'triangle', freq: 220.0, detune: 2, gain: 0.09 }, // A3 Wärme
+              { type: 'sine', freq: 293.66, detune: -6, gain: 0.06 }, // D4 zarter Glanz
+            ];
+
+            for (const voice of droneVoices) {
+              const osc = this.ctx.createOscillator();
+              const voiceGain = this.ctx.createGain();
+              osc.type = voice.type;
+              osc.frequency.setValueAtTime(voice.freq, now);
+              osc.detune.setValueAtTime(voice.detune, now);
+              voiceGain.gain.setValueAtTime(voice.gain, now);
+              osc.connect(voiceGain);
+              voiceGain.connect(this.ambientFilter);
+              osc.start(now);
+            }
+
+            // --- SCHICHT B: INTERAKTIVER SCHIMMER & HARMONISCHE OBERTÖNE ---
+            this.shimmerFilter = this.ctx.createBiquadFilter();
+            this.shimmerFilter.type = 'lowpass';
+            this.shimmerFilter.frequency.setValueAtTime(520, now);
+            this.shimmerFilter.Q.setValueAtTime(2.4, now);
+
+            this.shimmerGain = this.ctx.createGain();
+            this.shimmerGain.gain.setValueAtTime(0.0001, now); // Im Ruhezustand unhörbar
+
+            this.shimmerFilter.connect(this.shimmerGain);
+            this.shimmerGain.connect(dryBus);
+            this.shimmerGain.connect(reverbSendGain);
+
+            // Harmonische Schimmer-Oszillatoren mit Stereo-Verteilung
+            const panPositions = [-0.65, -0.3, 0.0, 0.35, 0.65];
+            this.shimmerBaseFreqs.forEach((freq, idx) => {
+              const osc = this.ctx.createOscillator();
+              const voiceGain = this.ctx.createGain();
+              const panner = this.ctx.createStereoPanner
+                ? this.ctx.createStereoPanner()
+                : null;
+
+              osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+              osc.frequency.setValueAtTime(freq, now);
+              osc.detune.setValueAtTime((idx - 2) * 3.5, now);
+
+              // Höhere Obertöne etwas feiner dosieren
+              voiceGain.gain.setValueAtTime(0.16 / (1 + idx * 0.32), now);
+
+              osc.connect(voiceGain);
+              if (panner) {
+                panner.pan.setValueAtTime(panPositions[idx], now);
+                voiceGain.connect(panner);
+                panner.connect(this.shimmerFilter);
+              } else {
+                voiceGain.connect(this.shimmerFilter);
+              }
+              osc.start(now);
+              this.shimmerOscillators.push(osc);
+            });
+
+            this.isInitialized = true;
+
+            // Sanfter Willkommens-Oberton beim Aktivieren
+            this.triggerHarmonicChime(0.45, 0);
+          }
+
+          if (this.ctx.state === 'suspended') {
+            await this.ctx.resume();
+          }
+        }
+
+        /**
+         * Schaltet den Ton weich stumm oder wieder aktiv.
+         */
+        setMuted(muted) {
+          this.isMuted = muted;
+          if (!this.isInitialized || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const targetGain = muted ? 0.0001 : 0.62;
+          this.masterGain.gain.cancelScheduledValues(now);
+          this.masterGain.gain.setTargetAtTime(targetGain, now, 0.14);
+        }
+
+        /**
+         * Aktualisiert Klangfarbe, Filter-Öffnung, Lautstärke und Oberton-Tonhöhe
+         * kontinuierlich anhand der aktuellen Bewegungsenergie (0..1).
+         * @param {number} energy - Geglättete Bewegungsintensität [0..1]
+         * @param {number} panX - Horizontale Zeigerposition [-1..1] für Stereo-Tiefe
+         * @param {boolean} isActivelyDragging - Ob der Nutzer gerade aktiv zieht
+         */
+        update(energy, panX = 0, isActivelyDragging = false) {
+          if (!this.isInitialized || !this.ctx || this.isMuted) return;
+
+          const now = this.ctx.currentTime;
+          const clamped = Math.max(0, Math.min(1, energy));
+          // Nichtlineare Kurve für besonders weiches An- und Abschwellen
+          const curved = Math.pow(clamped, 1.15);
+
+          // 1. Ambient-Filter öffnet sich sanft bei Bewegung (320 Hz -> 1250 Hz)
+          const targetAmbientCutoff = 320 + curved * 930;
+          this.ambientFilter.frequency.setTargetAtTime(targetAmbientCutoff, now, 0.16);
+
+          // 2. Interaktiver Schimmer schwillt weich an und klingt bei Ruhe wieder aus
+          const targetShimmerGain = 0.0001 + curved * 0.34;
+          const targetShimmerCutoff = 520 + curved * 3600;
+          const gainTimeConst = isActivelyDragging ? 0.1 : 0.32;
+          this.shimmerGain.gain.setTargetAtTime(targetShimmerGain, now, gainTimeConst);
+          this.shimmerFilter.frequency.setTargetAtTime(targetShimmerCutoff, now, 0.14);
+
+          // 3. Sanfte harmonische Tonhöhen-Anhebung + kristalline Weite bei höherem Tempo
+          this.shimmerOscillators.forEach((osc, idx) => {
+            const base = this.shimmerBaseFreqs[idx];
+            // Sehr subtile Frequenzanhebung (bis +6%) und leicht gespreiztes Detuning
+            const pitchLift = 1 + curved * (0.018 + idx * 0.008);
+            osc.frequency.setTargetAtTime(base * pitchLift, now, 0.18);
+          });
+
+          // 4. Bei spürbarer aktiver Bewegung sanfte kristalline Oberton-Impulse auslösen
+          const minInterval = 0.42 - curved * 0.24; // Häufiger bei schneller Bewegung
+          if (clamped > 0.22 && now - this.lastChimeTime > minInterval) {
+            this.lastChimeTime = now;
+            this.triggerHarmonicChime(clamped, panX);
+          }
+        }
+
+        /**
+         * Erzeugt einen zarten, meditativen Klangschalen-Oberton im Stereo-Hall.
+         */
+        triggerHarmonicChime(intensity, panX = 0) {
+          if (!this.isInitialized || !this.ctx || this.isMuted) return;
+
+          const now = this.ctx.currentTime;
+          // Melodisches Fortschreiten durch die D-Pentatonik
+          const jump = intensity > 0.62 ? 2 : 1;
+          this.chimeStep = (this.chimeStep + jump) % this.chimeScale.length;
+          const freq = this.chimeScale[this.chimeStep];
+
+          const osc = this.ctx.createOscillator();
+          const overtone = this.ctx.createOscillator();
+          const env = this.ctx.createGain();
+          const overtoneGain = this.ctx.createGain();
+
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+
+          // Zarter Oktav-Oberton für schimmernden Charakter
+          overtone.type = 'sine';
+          overtone.frequency.setValueAtTime(freq * 2.0, now);
+          overtoneGain.gain.setValueAtTime(0.22, now);
+
+          const peak = Math.min(0.11, 0.025 + intensity * 0.085);
+          env.gain.setValueAtTime(0.0001, now);
+          env.gain.linearRampToValueAtTime(peak, now + 0.075);
+          env.gain.exponentialRampToValueAtTime(0.0001, now + 2.35);
+
+          osc.connect(env);
+          overtone.connect(overtoneGain);
+          overtoneGain.connect(env);
+
+          if (this.ctx.createStereoPanner) {
+            const panner = this.ctx.createStereoPanner();
+            panner.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, panX * 0.75)), now);
+            env.connect(panner);
+            panner.connect(this.reverbSendGain);
+            panner.connect(this.dryBus);
+          } else {
+            env.connect(this.reverbSendGain);
+            env.connect(this.dryBus);
+          }
+
+          osc.start(now);
+          overtone.start(now);
+          osc.stop(now + 2.45);
+          overtone.stop(now + 2.45);
+        }
+      }
+
+      const soundEngine = new KnotSoundEngine();
+
+      /* =====================================================================
+         3. THREE.JS SZENE, RENDERER, KAMERA & STUDIO-BELEUCHTUNG
+         ===================================================================== */
+      const container = document.getElementById('canvas-container');
+
+      const scene = new THREE.Scene();
+      // Subtiler dunkler Tiefennebel für sanftes Ausblenden ferner Partikel
+      scene.fog = new THREE.FogExp2(0x05070e, 0.032);
+
+      // Perspektivische Kamera (wird beim Resize responsiv angepasst)
+      const camera = new THREE.PerspectiveCamera(
+        45,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        100,
+      );
+
+      // WebGLRenderer mit transparentem Hintergrund für den CSS-Radialverlauf
+      const renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        alpha: true,
+        powerPreference: 'high-performance',
+      });
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      renderer.setClearColor(0x000000, 0);
+      container.appendChild(renderer.domElement);
+
+      // Prozedurale Studio-Umgebungsreflexion mit weichen Softbox-Streifen
+      // für messerscharfe, geschwungene weiße Glanzlichter auf dem Lackschlauch
+      const envScene = new RoomEnvironment();
+      const softboxMatStrong = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const softboxMatSoft = new THREE.MeshBasicMaterial({ color: 0xdce6f7 });
+
+      // Oberer langer Studio-Lichtstreifen (erzeugt das obere Glanzband auf den Bögen)
+      const topStrip = new THREE.Mesh(new THREE.PlaneGeometry(14, 3.2), softboxMatStrong);
+      topStrip.position.set(0, 7.5, 3.5);
+      topStrip.lookAt(0, 0, 0);
+      envScene.add(topStrip);
+
+      // Linke & rechte geschwungene Studio-Softboxen für durchgängige weiße Kontur-Highlights
+      const leftStrip = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 12), softboxMatSoft);
+      leftStrip.position.set(-8.5, 1.5, 4.0);
+      leftStrip.lookAt(0, 0, 0);
+      envScene.add(leftStrip);
+
+      const rightStrip = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 12), softboxMatSoft);
+      rightStrip.position.set(8.5, 1.0, 4.5);
+      rightStrip.lookAt(0, 0, 0);
+      envScene.add(rightStrip);
+
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      const envRenderTarget = pmremGenerator.fromScene(envScene, 0.025);
+      scene.environment = envRenderTarget.texture;
+      scene.environmentIntensity = 0.92;
+      pmremGenerator.dispose();
+      softboxMatStrong.dispose();
+      softboxMatSoft.dispose();
+      topStrip.geometry.dispose();
+      leftStrip.geometry.dispose();
+      rightStrip.geometry.dispose();
+
+      // Ausgewogene Studio-Beleuchtung für tiefe Farbsättigung und brillante Glanzkanten
+      const hemiLight = new THREE.HemisphereLight(0xf2f6ff, 0x1a1e2b, 0.72);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 2.05);
+      keyLight.position.set(4.5, 7.2, 6.8);
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0xd6e4ff, 1.15);
+      fillLight.position.set(-6.5, -1.5, 5.2);
+      scene.add(fillLight);
+
+      const rimLight = new THREE.DirectionalLight(0xeef4ff, 1.35);
+      rimLight.position.set(0.5, 3.5, -7.8);
+      scene.add(rimLight);
+
+      /* =====================================================================
+         4. KLEEBATTKNOTEN (TREFOIL KNOT) — OFFENE SKULPTURALE FORM & GLANZ-SHADER
+         Verwendet eine parametrische, dreifach-symmetrische Kleeblatt-Kurve
+         mit drei weit geöffneten, geschwungenen Schlaufen und einem glatten,
+         hochglänzenden Schlauch. Der Custom Shader lässt Blau, Rot und Grün
+         (mit leuchtenden Übergängen über Violett, Gelb/Orange und Cyan)
+         nahtlos und endlos entlang der Kurve zirkulieren.
+         ===================================================================== */
+      const knotGroup = new THREE.Group();
+      scene.add(knotGroup);
+
+      /**
+       * Parametrische 3D-Kurve des klassischen, offen geschwungenen Kleeblattknotens:
+       * - Oben eine symmetrische aufrechte Schlaufe
+       * - Links unten & rechts unten zwei identische Schlaufen im 120°-Winkel
+       * - Saubere 3D-Über- und Unterkreuzung ohne Selbstdurchdringung
+       */
+      class SculpturalTrefoilCurve extends THREE.Curve {
+        constructor(scale = 0.74, zFactor = 0.92) {
+          super();
+          this.scale = scale;
+          this.zFactor = zFactor;
+        }
+
+        getPoint(t, optionalTarget = new THREE.Vector3()) {
+          const a = t * Math.PI * 2;
+          const x = Math.sin(a) + 2.0 * Math.sin(2.0 * a);
+          const y = 2.0 * Math.cos(2.0 * a) - Math.cos(a);
+          const z = this.zFactor * Math.sin(3.0 * a);
+          return optionalTarget.set(x * this.scale, y * this.scale, z * this.scale);
+        }
+      }
+
+      const knotCurve = new SculpturalTrefoilCurve(0.74, 0.92);
+
+      // Geschlossener, hochaufgelöster, glatter 3D-Schlauch entlang der Kleeblattkurve
+      const knotGeometry = new THREE.TubeGeometry(
+        knotCurve,
+        360, // Längssegmente für perfekt geschwungene Kurven
+        0.255, // Eleganter, präsenter Schlauchradius passend zur offenen Silhouette
+        56, // Querschnittssegmente für messerscharfe, runde Glanzlichter
+        true, // Geschlossener Knoten
+      );
+
+      // Gemeinsame Uniforms für den animierten Farbfluss-Shader
+      const knotShaderUniforms = {
+        uTime: { value: 0 },
+        uFlowPhase: { value: 0 },
+        uEnergy: { value: 0 },
+      };
+
+      // Hochglänzende, glatte Glas-/Lack-Oberfläche (dielektrisch für reinweiße Studio-Reflexe)
+      const knotMaterial = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.085,
+        metalness: 0.0,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.035,
+        ior: 1.54,
+        reflectivity: 1.0,
+        envMapIntensity: 1.35,
+      });
+
+      // Custom Vertex- & Fragment-Shader für endlosen, hochbrillanten Farbfluss entlang vKnotUv.x
+      knotMaterial.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = knotShaderUniforms.uTime;
+        shader.uniforms.uFlowPhase = knotShaderUniforms.uFlowPhase;
+        shader.uniforms.uEnergy = knotShaderUniforms.uEnergy;
+
+        // Vertex-Shader: U- und V-Koordinaten des Schlauchs als Varying weitergeben
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            `
+            #include <common>
+            varying vec2 vKnotUv;
+            `,
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `
+            #include <begin_vertex>
+            vKnotUv = uv;
+            `,
+          );
+
+        // Fragment-Shader: Fließender spektraler Drei-Farben-Verlauf (Blau, Rot, Grün)
+        // mit leuchtenden Übergängen über Violett, Gelb/Orange und Cyan/Türkis
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `
+            #include <common>
+            uniform float uTime;
+            uniform float uFlowPhase;
+            uniform float uEnergy;
+            varying vec2 vKnotUv;
+
+            // Wandelt HSV in leuchtendes sRGB um
+            vec3 hsv2srgb(vec3 c) {
+              vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+              vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+              return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+            }
+
+            // Berechnet den endlos fließenden Farbverlauf entlang der geschlossenen Kurve (uv.x):
+            // Startposition: Oben = Royal-Blau, Links unten = Sattes Grün, Rechts unten = Rubin-Rot,
+            // nahtlos verbunden über Violett/Magenta, Gelb/Orange und Türkis/Cyan.
+            vec3 computeTrefoilFlowColor(vec2 uv, float phase) {
+              float h = fract(0.1666667 - (uv.x - phase));
+
+              // Sanfte, harmonische Betonung der drei Hauptfarben Blau, Rot und Grün
+              float s = 0.94;
+              float v = 0.96;
+              vec3 srgb = hsv2srgb(vec3(h, s, v));
+
+              // Umrechnung in linearen Farbraum für tiefe, realistische PBR-Sättigung
+              return pow(srgb, vec3(2.2));
+            }
+            `,
+          )
+          .replace(
+            '#include <color_fragment>',
+            `
+            #include <color_fragment>
+            vec3 knotFlowCol = computeTrefoilFlowColor(vKnotUv, uFlowPhase);
+            diffuseColor.rgb = knotFlowCol;
+            `,
+          )
+          .replace(
+            '#include <emissivemap_fragment>',
+            `
+            #include <emissivemap_fragment>
+            // Dezente transluzente Glas-Tiefenwirkung + leichtes Aufleuchten bei schneller Bewegung
+            vec3 viewDirFrag = normalize(vViewPosition);
+            float fresnel = pow(1.0 - clamp(abs(dot(normal, viewDirFrag)), 0.0, 1.0), 2.4);
+            float emissiveBoost = 0.075 + uEnergy * 0.2 + fresnel * (0.16 + uEnergy * 0.28);
+            totalEmissiveRadiance += knotFlowCol * emissiveBoost;
+            `,
+          );
+      };
+
+      const knotMesh = new THREE.Mesh(knotGeometry, knotMaterial);
+      knotGroup.add(knotMesh);
+
+      // Feiner, dezenter Lichtschein hinter dem Knoten für atmosphärische Tiefe
+      const glowCanvas = document.createElement('canvas');
+      glowCanvas.width = 256;
+      glowCanvas.height = 256;
+      const gCtx = glowCanvas.getContext('2d');
+      const radialGrad = gCtx.createRadialGradient(128, 128, 10, 128, 128, 128);
+      radialGrad.addColorStop(0, 'rgba(140, 170, 235, 0.14)');
+      radialGrad.addColorStop(0.45, 'rgba(70, 88, 140, 0.05)');
+      radialGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      gCtx.fillStyle = radialGrad;
+      gCtx.fillRect(0, 0, 256, 256);
+
+      const glowTexture = new THREE.CanvasTexture(glowCanvas);
+      glowTexture.colorSpace = THREE.SRGBColorSpace;
+      const glowSpriteMaterial = new THREE.SpriteMaterial({
+        map: glowTexture,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        opacity: 0.45,
+      });
+      const centerGlowSprite = new THREE.Sprite(glowSpriteMaterial);
+      centerGlowSprite.scale.set(7.6, 7.6, 1);
+      scene.add(centerGlowSprite);
+
+      /* =====================================================================
+         5. SCHWEBENDE HINTERGRUND-PARTIKEL (STAUBKÖRNER / STERNE)
+         Verteilt im 3D-Raum rund um den Knoten -> erzeugen räumliche Tiefe
+         und Parallaxe bei jeder Kamerabewegung.
+         ===================================================================== */
+      const PARTICLE_COUNT = 260;
+      const particlePositions = new Float32Array(PARTICLE_COUNT * 3);
+      const particleScales = new Float32Array(PARTICLE_COUNT);
+      const particlePhases = new Float32Array(PARTICLE_COUNT);
+      const particleColors = new Float32Array(PARTICLE_COUNT * 3);
+
+      const paletteTints = [
+        new THREE.Color(0xdbe7ff), // Kühles Sternenweiß
+        new THREE.Color(0x9bbcff), // Zartes Blau
+        new THREE.Color(0xffc9d6), // Sanfter Rosé-Hauch
+        new THREE.Color(0xb2f2d8), // Feiner Smaragd-Hauch
+      ];
+
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        // Gleichmäßige Verteilung in einer Kugelschale (Radius 6.5 bis 26)
+        const radius = 6.5 + Math.pow(Math.random(), 0.72) * 19.5;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+
+        particlePositions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+        particlePositions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
+        particlePositions[i * 3 + 2] = radius * Math.cos(phi);
+
+        particleScales[i] = 0.6 + Math.random() * 2.1;
+        particlePhases[i] = Math.random() * Math.PI * 2;
+
+        const tint = paletteTints[Math.floor(Math.random() * paletteTints.length)];
+        particleColors[i * 3] = tint.r;
+        particleColors[i * 3 + 1] = tint.g;
+        particleColors[i * 3 + 2] = tint.b;
+      }
+
+      const particleGeometry = new THREE.BufferGeometry();
+      particleGeometry.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+      particleGeometry.setAttribute('aScale', new THREE.BufferAttribute(particleScales, 1));
+      particleGeometry.setAttribute('aPhase', new THREE.BufferAttribute(particlePhases, 1));
+      particleGeometry.setAttribute('color', new THREE.BufferAttribute(particleColors, 3));
+
+      // Custom ShaderMaterial für weiche, runde, sanft funkelnde Staubkörner
+      const particleMaterial = new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uPixelRatio: { value: renderer.getPixelRatio() },
+        },
+        vertexShader: `
+          uniform float uTime;
+          uniform float uPixelRatio;
+          attribute float aScale;
+          attribute float aPhase;
+          varying vec3 vColor;
+          varying float vAlpha;
+
+          void main() {
+            vColor = color;
+            vec3 pos = position;
+
+            // Sehr langsames, organisches Schweben jedes Partikels
+            float drift = uTime * 0.14 + aPhase;
+            pos.x += sin(drift * 0.9) * 0.22;
+            pos.y += cos(drift * 0.75) * 0.26;
+            pos.z += sin(drift * 0.65 + 1.4) * 0.22;
+
+            vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+            gl_Position = projectionMatrix * mvPosition;
+
+            // Größen-Skalierung abhängig von der Kamera-Distanz
+            float size = aScale * 26.0 * uPixelRatio * (1.0 / max(1.0, -mvPosition.z));
+            gl_PointSize = clamp(size, 1.5, 16.0);
+
+            // Dezentes Funkeln + sanftes Ausblenden in großer Entfernung
+            float twinkle = 0.55 + 0.45 * sin(uTime * 0.9 + aPhase * 3.0);
+            float distFade = smoothstep(32.0, 9.0, -mvPosition.z);
+            vAlpha = twinkle * distFade * 0.72;
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vColor;
+          varying float vAlpha;
+
+          void main() {
+            float d = length(gl_PointCoord - vec2(0.5));
+            if (d > 0.5) discard;
+            // Weicher radialer Lichtpunkt statt harter Quadrate
+            float softCircle = pow(1.0 - d * 2.0, 2.2);
+            gl_FragColor = vec4(vColor, softCircle * vAlpha);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexColors: true,
+      });
+
+      const particles = new THREE.Points(particleGeometry, particleMaterial);
+      scene.add(particles);
+
+      /* =====================================================================
+         6. ORBITCONTROLS, TRÄGHEIT, ANSCHUBSEN & INTERAKTIONS-PHYSIK
+         ===================================================================== */
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.045;
+      controls.enablePan = false;
+      controls.enableZoom = true;
+      controls.minDistance = 4.2;
+      controls.maxDistance = 13.0;
+      controls.rotateSpeed = 0.85;
+      controls.zoomSpeed = 0.75;
+      controls.minPolarAngle = 0.08;
+      controls.maxPolarAngle = Math.PI - 0.08;
+
+      // Zustände für natürliches Anschubsen (Schwung/Trägheit) & Sound-Reaktivität
+      const interaction = {
+        isPointerDown: false,
+        lastX: 0,
+        lastY: 0,
+        lastTime: 0,
+        pointerNormX: 0,
+
+        // Zusätzliche Winkelgeschwindigkeit des Knotens durch Benutzer-Schwung (rad/s)
+        extraVelX: 0,
+        extraVelY: 0,
+
+        // Aktuelle geglättete Bewegungsenergie [0..1] für Sound & visuelles Leuchten
+        energy: 0,
+        rawSpeed: 0,
+      };
+
+      // Wiederverwendbarer Vektor außerhalb der Render-Schleife (keine GC-Last)
+      const _prevCamDir = new THREE.Vector3();
+      const _currCamDir = new THREE.Vector3();
+
+      // Pointer-Events (funktionieren einheitlich für Maus und Touch!)
+      function onPointerDown(event) {
+        if (event.button !== undefined && event.button !== 0 && event.pointerType === 'mouse') {
+          return;
+        }
+        interaction.isPointerDown = true;
+        interaction.lastX = event.clientX;
+        interaction.lastY = event.clientY;
+        interaction.lastTime = performance.now();
+        interaction.pointerNormX = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+        container.classList.add('is-dragging');
+      }
+
+      function onPointerMove(event) {
+        if (!interaction.isPointerDown) return;
+
+        const now = performance.now();
+        const dtMs = Math.max(4, now - interaction.lastTime);
+        const dx = event.clientX - interaction.lastX;
+        const dy = event.clientY - interaction.lastY;
+
+        interaction.lastX = event.clientX;
+        interaction.lastY = event.clientY;
+        interaction.lastTime = now;
+        interaction.pointerNormX = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+
+        // Normierte Bewegungsgeschwindigkeit unabhängig von der Display-Auflösung
+        const minDim = Math.max(320, Math.min(window.innerWidth, window.innerHeight));
+        const vx = (dx / minDim) / (dtMs / 1000);
+        const vy = (dy / minDim) / (dtMs / 1000);
+
+        // Schwung weich auf die Drehgeschwindigkeit des Knotens übertragen ("Anschubsen")
+        const targetExtraY = THREE.MathUtils.clamp(vx * 1.45, -6.5, 6.5);
+        const targetExtraX = THREE.MathUtils.clamp(vy * 1.15, -5.0, 5.0);
+        interaction.extraVelY = THREE.MathUtils.lerp(interaction.extraVelY, targetExtraY, 0.42);
+        interaction.extraVelX = THREE.MathUtils.lerp(interaction.extraVelX, targetExtraX, 0.42);
+
+        // Aktive Zeigergeschwindigkeit für unmittelbare Sound-Reaktion merken
+        const speedMag = Math.hypot(vx, vy);
+        interaction.rawSpeed = Math.max(interaction.rawSpeed, Math.min(3.5, speedMag));
+      }
+
+      function onPointerUp() {
+        interaction.isPointerDown = false;
+        container.classList.remove('is-dragging');
+      }
+
+      const domEl = renderer.domElement;
+      domEl.addEventListener('pointerdown', onPointerDown, { passive: true });
+      window.addEventListener('pointermove', onPointerMove, { passive: true });
+      window.addEventListener('pointerup', onPointerUp, { passive: true });
+      window.addEventListener('pointercancel', onPointerUp, { passive: true });
+
+      // WebGL-Kontextverlust sauber abfangen
+      domEl.addEventListener(
+        'webglcontextlost',
+        (event) => {
+          event.preventDefault();
+          cancelLoop();
+        },
+        false,
+      );
+      domEl.addEventListener(
+        'webglcontextrestored',
+        () => {
+          startLoop();
+        },
+        false,
+      );
+
+      /* =====================================================================
+         7. RESPONSIVES RESIZE-HANDLING
+         Passt Kamera-Seitenverhältnis, Distanz (Hoch-/Querformat) & PixelRatio
+         nahtlos an jede Fenstergröße an.
+         ===================================================================== */
+      function updateResponsiveCamera(resetDistance = false) {
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        const aspect = width / Math.max(1, height);
+
+        camera.aspect = aspect;
+        // Im Hochformat (Smartphone) etwas weiter weg positionieren, damit der Knoten frei schwebt
+        const idealDistance = aspect < 0.85 ? 9.4 : aspect < 1.15 ? 7.8 : 6.9;
+
+        if (resetDistance) {
+          camera.position.set(0, 0.25, idealDistance);
+          controls.update();
+          _prevCamDir.copy(camera.position).normalize();
+        } else {
+          // Minimalabstand sanft mitführen, ohne manuellen Zoom zu überschreiben
+          controls.minDistance = aspect < 0.85 ? 5.2 : 4.5;
+        }
+
+        camera.updateProjectionMatrix();
+        renderer.setSize(width, height);
+        const pixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2);
+        renderer.setPixelRatio(pixelRatio);
+        particleMaterial.uniforms.uPixelRatio.value = pixelRatio;
+      }
+
+      updateResponsiveCamera(true);
+      window.addEventListener('resize', () => updateResponsiveCamera(false));
+      window.addEventListener('orientationchange', () => {
+        window.setTimeout(() => updateResponsiveCamera(false), 120);
+      });
+
+      /* =====================================================================
+         8. UI-EVENT-HANDLER FÜR SOUND-AKTIVIERUNG & STUMMSCHALTEN
+         ===================================================================== */
+      const centerCtaWrapper = document.getElementById('center-cta-wrapper');
+      const soundActivateBtn = document.getElementById('sound-activate-btn');
+      const audioToggleBtn = document.getElementById('audio-toggle-btn');
+      const audioToggleLabel = document.getElementById('audio-toggle-label');
+      const audioToggleIcon = document.getElementById('audio-toggle-icon');
+
+      const ICON_SOUND_ON = `
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+      `;
+
+      const ICON_SOUND_OFF = `
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <line x1="23" y1="9" x2="17" y2="15"></line>
+        <line x1="17" y1="9" x2="23" y2="15"></line>
+      `;
+
+      soundActivateBtn.addEventListener('click', async () => {
+        try {
+          await soundEngine.activate();
+          // Zentralen Button elegant ausblenden
+          centerCtaWrapper.classList.add('is-hidden');
+          soundActivateBtn.setAttribute('tabindex', '-1');
+          // Dezenten Stummschalten-Schalter unten rechts einblenden
+          audioToggleBtn.classList.add('is-visible');
+        } catch (err) {
+          console.error('Web Audio API konnte nicht gestartet werden:', err);
+        }
+      });
+
+      audioToggleBtn.addEventListener('click', () => {
+        const nextMuted = !soundEngine.isMuted;
+        soundEngine.setMuted(nextMuted);
+        audioToggleBtn.setAttribute('aria-pressed', String(!nextMuted));
+        audioToggleBtn.setAttribute(
+          'aria-label',
+          nextMuted ? 'Ton wieder einschalten' : 'Ton stummschalten',
+        );
+        audioToggleLabel.textContent = nextMuted ? 'Ton aus' : 'Ton an';
+        audioToggleIcon.innerHTML = nextMuted ? ICON_SOUND_OFF : ICON_SOUND_ON;
+      });
+
+      /* =====================================================================
+         9. ANIMATIONSSCHLEIFE (MIT SOFTWARE-WEBGL-SCHUTZ & EXPONENTIELLER DÄMPFUNG)
+         ===================================================================== */
+      const clock = new THREE.Clock();
+      let frameId = 0;
+      let elapsedTime = 0;
+
+      // Grundrotation (sehr langsame, ruhige, schwebende Drehung im Ruhezustand)
+      const BASE_ROT_Y = prefersReducedMotion ? 0.04 : 0.14;
+      const BASE_ROT_X = prefersReducedMotion ? 0.015 : 0.055;
+      const BASE_FLOW_SPEED = prefersReducedMotion ? 0.05 : 0.115;
+
+      // Shader vorab kompilieren (auf echten GPUs) für ruckelfreien Start
+      if (!isSoftwareGl) {
+        renderer.compile(scene, camera);
+      }
+
+      /**
+       * Software-WebGL-Pacing: Wartet auf Abschluss des CPU-Render-Frames
+       * und lässt dem Browser anschließend Luft für UI & Events.
+       */
+      function afterDraw(callback) {
+        const gl = renderer.getContext();
+        if (typeof gl.fenceSync === 'function') {
+          const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+          gl.flush();
+          const poll = () => {
+            const status = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+            if (status === gl.UNSIGNALED) {
+              frameId = window.setTimeout(poll, 5);
+            } else {
+              if (sync) gl.deleteSync(sync);
+              frameId = window.setTimeout(callback, 80);
+            }
+          };
+          frameId = window.setTimeout(poll, 5);
+        } else {
+          frameId = window.setTimeout(callback, 80);
+        }
+      }
+
+      function cancelLoop() {
+        window.cancelAnimationFrame(frameId);
+        window.clearTimeout(frameId);
+      }
+
+      function tick() {
+        // Delta begrenzen, damit nach Tab-Wechsel keine Sprünge entstehen
+        const dt = Math.min(clock.getDelta(), 0.05);
+        elapsedTime += dt;
+
+        // 1. OrbitControls aktualisieren (sanfte Kamera-Dämpfung)
+        controls.update();
+
+        // Winkelgeschwindigkeit der Kamera-Orbit-Bewegung messen
+        _currCamDir.copy(camera.position).normalize();
+        const camAngleDelta = _prevCamDir.angleTo(_currCamDir);
+        const camAngularSpeed = dt > 0.0001 ? camAngleDelta / dt : 0;
+        _prevCamDir.copy(_currCamDir);
+
+        // 2. Schwung-Dämpfung ("Anschubsen" klingt weich zurück auf Grundrotation)
+        const dampingLambda = interaction.isPointerDown ? 2.6 : 1.35;
+        interaction.extraVelY = THREE.MathUtils.damp(interaction.extraVelY, 0, dampingLambda, dt);
+        interaction.extraVelX = THREE.MathUtils.damp(interaction.extraVelX, 0, dampingLambda, dt);
+        interaction.rawSpeed = THREE.MathUtils.damp(interaction.rawSpeed, 0, 5.5, dt);
+
+        // 3. Knoten-Rotation & sanftes Schweben im Raum
+        knotGroup.rotation.y += (BASE_ROT_Y + interaction.extraVelY) * dt;
+        knotGroup.rotation.x += (BASE_ROT_X + interaction.extraVelX) * dt;
+
+        const floatAmplitude = prefersReducedMotion ? 0.03 : 0.13;
+        knotGroup.position.y = Math.sin(elapsedTime * 0.72) * floatAmplitude;
+
+        // 4. Gesamte Interaktions-Energie berechnen [0..1]
+        const spinMomentum = Math.hypot(interaction.extraVelX, interaction.extraVelY);
+        const targetEnergy = THREE.MathUtils.clamp(
+          camAngularSpeed * 0.34 + spinMomentum * 0.22 + interaction.rawSpeed * 0.28,
+          0,
+          1,
+        );
+        const energyLambda = targetEnergy > interaction.energy ? 7.5 : 2.1;
+        interaction.energy = THREE.MathUtils.damp(
+          interaction.energy,
+          targetEnergy,
+          energyLambda,
+          dt,
+        );
+
+        // 5. Endloser Farbfluss-Shader entlang des Knotens fortschreiben
+        // Beschleunigt subtil mit der Interaktions-Energie
+        const currentFlowSpeed = BASE_FLOW_SPEED + interaction.energy * 0.22;
+        knotShaderUniforms.uTime.value = elapsedTime;
+        knotShaderUniforms.uFlowPhase.value =
+          (knotShaderUniforms.uFlowPhase.value + currentFlowSpeed * dt) % 1000.0;
+        knotShaderUniforms.uEnergy.value = interaction.energy;
+
+        // Hinteres Licht-Halo atmet dezent mit der Energie
+        glowSpriteMaterial.opacity = 0.34 + interaction.energy * 0.34;
+        const glowScale = 7.2 + interaction.energy * 1.2 + Math.sin(elapsedTime * 0.8) * 0.22;
+        centerGlowSprite.scale.set(glowScale, glowScale, 1);
+
+        // 6. Partikel sanft bewegen
+        particleMaterial.uniforms.uTime.value = elapsedTime;
+        particles.rotation.y = elapsedTime * 0.012;
+
+        // 7. Web Audio API Klanglandschaft live an die Bewegung koppeln
+        soundEngine.update(interaction.energy, interaction.pointerNormX, interaction.isPointerDown);
+
+        // 8. Szene rendern
+        renderer.render(scene, camera);
+
+        if (isSoftwareGl) {
+          afterDraw(tick);
+        } else {
+          frameId = window.requestAnimationFrame(tick);
+        }
+      }
+
+      function startLoop() {
+        clock.getDelta();
+        tick();
+      }
+
+      startLoop();
+
+      /* =====================================================================
+         10. SAUBERES AUFRÄUMEN BEIM VERLASSEN DER SEITE
+         ===================================================================== */
+      window.addEventListener('pagehide', () => {
+        cancelLoop();
+        controls.dispose();
+        knotGeometry.dispose();
+        knotMaterial.dispose();
+        particleGeometry.dispose();
+        particleMaterial.dispose();
+        glowTexture.dispose();
+        glowSpriteMaterial.dispose();
+        envRenderTarget.dispose();
+        renderer.dispose();
+      });
+    </script>
+  </body>
+</html>

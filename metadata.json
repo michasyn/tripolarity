@@ -1,0 +1,8 @@
+{
+  "name": "Tripolarity",
+  "description": "Eine interaktive 3D-Szene eines schwebenden Kleeblattknotens (Trefoil Knot) mit fließendem Drei-Farben-Shader, natürlicher Dreh-Physik und dynamischer Web Audio API Klanglandschaft.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
