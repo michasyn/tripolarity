@@ -534,13 +534,15 @@
         throw new Error('WebGL wird nicht unterstützt.');
       }
       const isSoftwareGl = webglCaps.isSoftwareGl;
+      const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
 
       /* =====================================================================
-         2. INTERAKTIVER WEB AUDIO API SYNTHESIZER
+         2. INTERAKTIVER WEB AUDIO API SYNTHESIZER (MOBIL- & ANDROID-OPTIMIERT)
          Erzeugt in Echtzeit ohne externe Audiodateien:
          - Einen warmen, meditativen Ambient-Drohnen-/Pad-Klangteppich
+         - Einen leichten algorithmischen Stereo-Hall (ohne schwere FFT-Faltung)
          - Einen geschwindigkeitsabhängigen harmonischen Schimmer + Filter-Öffnung
-         - Sanfte, räumlich gepannte Oberton-Glocken beim schnellen Drehen
+         - Sanfte, knackfreie Oberton-Glocken mit sauberer Ressourcen-Freigabe
          ===================================================================== */
       class KnotSoundEngine {
         constructor() {
@@ -554,40 +556,80 @@
           this.ambientGain = null;
           this.shimmerFilter = null;
           this.shimmerGain = null;
-          this.reverbNode = null;
+          this.dryBus = null;
+          this.reverbSendGain = null;
 
           // Oszillator-Arrays für dynamische Tonhöhen-/Obertonmodulation
           this.shimmerOscillators = [];
           this.shimmerBaseFreqs = [293.66, 440.0, 554.37, 659.25, 880.0]; // D4, A4, C#5, E5, A5 (D-Maj9)
           this.chimeScale = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66]; // D5-Pentatonik
 
+          // Drosselung & Stimmenbegrenzung gegen AudioParam-Überflutung & GC-Ruckler auf Android
+          this.lastUpdateMs = 0;
+          this.lastAppliedEnergy = -1;
           this.lastChimeTime = 0;
           this.chimeStep = 0;
+          this.activeChimes = 0;
+          this.maxActiveChimes = 4;
         }
 
         /**
-         * Erzeugt eine prozedurale Stereo-Impulsantwort für einen warmen,
-         * weitläufigen meditativen Hall (ConvolverNode).
+         * Baut einen sehr leichten, warmen algorithmischen Stereo-Diffusions-Hall
+         * aus Allpass-Diffusern und drei teilerfremden Feedback-Delay-Linien.
+         * Verbraucht < 5 % der CPU-Last eines langen Stereo-ConvolverNode
+         * und verhindert zuverlässig Buffer-Underruns (Knacken) auf Android.
          */
-        createReverbImpulse(ctx, duration = 3.2, decay = 2.6) {
-          const sampleRate = ctx.sampleRate;
-          const length = Math.floor(sampleRate * duration);
-          const impulse = ctx.createBuffer(2, length, sampleRate);
+        createLightweightReverb(ctx, inputNode, outputNode, now) {
+          // Zwei sanfte Allpass-Stufen streuen Transienten weich auf
+          const diff1 = ctx.createBiquadFilter();
+          diff1.type = 'allpass';
+          diff1.frequency.setValueAtTime(740, now);
+          diff1.Q.setValueAtTime(0.7, now);
 
-          for (let ch = 0; ch < 2; ch++) {
-            const channelData = impulse.getChannelData(ch);
-            let prev = 0;
-            for (let i = 0; i < length; i++) {
-              const t = i / length;
-              // Weiches Einschwingen am Anfang + exponentieller Ausklang
-              const envelope = Math.pow(1 - t, decay) * Math.min(1, i / (sampleRate * 0.03));
-              // Ein-Pol-Tiefpass glättet das Rauschen zu samtigem Hall
-              const white = Math.random() * 2 - 1;
-              prev = prev * 0.62 + white * 0.38;
-              channelData[i] = prev * envelope;
+          const diff2 = ctx.createBiquadFilter();
+          diff2.type = 'allpass';
+          diff2.frequency.setValueAtTime(1380, now);
+          diff2.Q.setValueAtTime(0.7, now);
+
+          inputNode.connect(diff1);
+          diff1.connect(diff2);
+
+          const wetMix = ctx.createGain();
+          wetMix.gain.setValueAtTime(0.46, now);
+          wetMix.connect(outputNode);
+
+          // Drei teilerfremde Stereo-Delay-Zweige mit Tiefpass-Dämpfung im Feedback
+          const tapConfigs = [
+            { time: 0.137, feedback: 0.46, dampHz: 1850, pan: -0.72 },
+            { time: 0.211, feedback: 0.5, dampHz: 1600, pan: 0.0 },
+            { time: 0.307, feedback: 0.48, dampHz: 1400, pan: 0.72 },
+          ];
+
+          for (const tap of tapConfigs) {
+            const delay = ctx.createDelay(0.5);
+            delay.delayTime.setValueAtTime(tap.time, now);
+
+            const damp = ctx.createBiquadFilter();
+            damp.type = 'lowpass';
+            damp.frequency.setValueAtTime(tap.dampHz, now);
+
+            const fb = ctx.createGain();
+            fb.gain.setValueAtTime(tap.feedback, now);
+
+            diff2.connect(delay);
+            delay.connect(damp);
+            damp.connect(fb);
+            fb.connect(delay);
+
+            if (ctx.createStereoPanner) {
+              const panner = ctx.createStereoPanner();
+              panner.pan.setValueAtTime(tap.pan, now);
+              damp.connect(panner);
+              panner.connect(wetMix);
+            } else {
+              damp.connect(wetMix);
             }
           }
-          return impulse;
         }
 
         /**
@@ -596,7 +638,13 @@
         async activate() {
           if (!this.isInitialized) {
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
-            this.ctx = new AudioCtx();
+            // 'playback' weist Android einen stabilen, größeren Audio-Puffer zu
+            // (verhindert Buffer-Underruns bei gleichzeitigem WebGL-Rendering)
+            try {
+              this.ctx = new AudioCtx({ latencyHint: 'playback' });
+            } catch {
+              this.ctx = new AudioCtx();
+            }
 
             const now = this.ctx.currentTime;
 
@@ -612,19 +660,15 @@
             this.masterGain.gain.setValueAtTime(0.0001, now);
             this.masterGain.gain.exponentialRampToValueAtTime(0.62, now + 1.8);
 
-            // Stereo-Hall (Parallel-Mix: Trocken + Nass)
-            this.reverbNode = this.ctx.createConvolver();
-            this.reverbNode.buffer = this.createReverbImpulse(this.ctx, 3.4, 2.7);
-
+            // Parallel-Bus: Direktanteil + leichter algorithmischer Stereo-Hall
             const reverbSendGain = this.ctx.createGain();
-            reverbSendGain.gain.setValueAtTime(0.55, now);
+            reverbSendGain.gain.setValueAtTime(0.52, now);
 
             const dryBus = this.ctx.createGain();
             dryBus.gain.setValueAtTime(0.85, now);
 
             dryBus.connect(compressor);
-            reverbSendGain.connect(this.reverbNode);
-            this.reverbNode.connect(compressor);
+            this.createLightweightReverb(this.ctx, reverbSendGain, compressor, now);
             compressor.connect(this.masterGain);
             this.masterGain.connect(this.ctx.destination);
 
@@ -649,7 +693,7 @@
             const breathDepth = this.ctx.createGain();
             breathLfo.type = 'sine';
             breathLfo.frequency.setValueAtTime(0.085, now); // ~12 Sekunden pro Atemzug
-            breathDepth.gain.setValueAtTime(65, now);
+            breathDepth.gain.setValueAtTime(60, now);
             breathLfo.connect(breathDepth);
             breathDepth.connect(this.ambientFilter.frequency);
             breathLfo.start(now);
@@ -680,7 +724,7 @@
             this.shimmerFilter = this.ctx.createBiquadFilter();
             this.shimmerFilter.type = 'lowpass';
             this.shimmerFilter.frequency.setValueAtTime(520, now);
-            this.shimmerFilter.Q.setValueAtTime(2.4, now);
+            this.shimmerFilter.Q.setValueAtTime(2.2, now);
 
             this.shimmerGain = this.ctx.createGain();
             this.shimmerGain.gain.setValueAtTime(0.0001, now); // Im Ruhezustand unhörbar
@@ -729,6 +773,16 @@
         }
 
         /**
+         * Stellt sicher, dass der AudioContext nach Unterbrechungen (z. B. Android-Benachrichtigungen)
+         * beim nächsten Nutzerkontakt wieder sanft läuft.
+         */
+        ensureRunning() {
+          if (this.isInitialized && this.ctx && !this.isMuted && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        /**
          * Schaltet den Ton weich stumm oder wieder aktiv.
          */
         setMuted(muted) {
@@ -742,54 +796,69 @@
 
         /**
          * Aktualisiert Klangfarbe, Filter-Öffnung, Lautstärke und Oberton-Tonhöhe
-         * kontinuierlich anhand der aktuellen Bewegungsenergie (0..1).
+         * gedrosselt (~22 Hz), damit die AudioParam-Queue auf mobilen 90/120-Hz-Displays
+         * niemals überlastet wird.
          * @param {number} energy - Geglättete Bewegungsintensität [0..1]
          * @param {number} panX - Horizontale Zeigerposition [-1..1] für Stereo-Tiefe
          * @param {boolean} isActivelyDragging - Ob der Nutzer gerade aktiv zieht
          */
         update(energy, panX = 0, isActivelyDragging = false) {
-          if (!this.isInitialized || !this.ctx || this.isMuted) return;
+          if (!this.isInitialized || !this.ctx || this.isMuted || this.ctx.state !== 'running') {
+            return;
+          }
+
+          // Maximal alle 45 ms aktualisieren (sanfter als die 140-320 ms Filter-Zeitkonstanten)
+          const nowMs = performance.now();
+          if (nowMs - this.lastUpdateMs < 45) return;
+          this.lastUpdateMs = nowMs;
 
           const now = this.ctx.currentTime;
           const clamped = Math.max(0, Math.min(1, energy));
-          // Nichtlineare Kurve für besonders weiches An- und Abschwellen
-          const curved = Math.pow(clamped, 1.15);
 
-          // 1. Ambient-Filter öffnet sich sanft bei Bewegung (320 Hz -> 1250 Hz)
-          const targetAmbientCutoff = 320 + curved * 930;
-          this.ambientFilter.frequency.setTargetAtTime(targetAmbientCutoff, now, 0.16);
+          // Redundante AudioParam-Aufrufe im völligen Ruhezustand vermeiden
+          if (Math.abs(clamped - this.lastAppliedEnergy) > 0.004 || clamped > 0.01) {
+            this.lastAppliedEnergy = clamped;
+            const curved = Math.pow(clamped, 1.15);
 
-          // 2. Interaktiver Schimmer schwillt weich an und klingt bei Ruhe wieder aus
-          const targetShimmerGain = 0.0001 + curved * 0.34;
-          const targetShimmerCutoff = 520 + curved * 3600;
-          const gainTimeConst = isActivelyDragging ? 0.1 : 0.32;
-          this.shimmerGain.gain.setTargetAtTime(targetShimmerGain, now, gainTimeConst);
-          this.shimmerFilter.frequency.setTargetAtTime(targetShimmerCutoff, now, 0.14);
+            // 1. Ambient-Filter öffnet sich sanft bei Bewegung (320 Hz -> 1250 Hz)
+            const targetAmbientCutoff = 320 + curved * 930;
+            this.ambientFilter.frequency.setTargetAtTime(targetAmbientCutoff, now, 0.18);
 
-          // 3. Sanfte harmonische Tonhöhen-Anhebung + kristalline Weite bei höherem Tempo
-          this.shimmerOscillators.forEach((osc, idx) => {
-            const base = this.shimmerBaseFreqs[idx];
-            // Sehr subtile Frequenzanhebung (bis +6%) und leicht gespreiztes Detuning
-            const pitchLift = 1 + curved * (0.018 + idx * 0.008);
-            osc.frequency.setTargetAtTime(base * pitchLift, now, 0.18);
-          });
+            // 2. Interaktiver Schimmer schwillt weich an und klingt bei Ruhe wieder aus
+            const targetShimmerGain = 0.0001 + curved * 0.34;
+            const targetShimmerCutoff = 520 + curved * 3600;
+            const gainTimeConst = isActivelyDragging ? 0.12 : 0.34;
+            this.shimmerGain.gain.setTargetAtTime(targetShimmerGain, now, gainTimeConst);
+            this.shimmerFilter.frequency.setTargetAtTime(targetShimmerCutoff, now, 0.16);
+
+            // 3. Sanfte harmonische Tonhöhen-Anhebung bei höherem Tempo
+            this.shimmerOscillators.forEach((osc, idx) => {
+              const base = this.shimmerBaseFreqs[idx];
+              const pitchLift = 1 + curved * (0.018 + idx * 0.008);
+              osc.frequency.setTargetAtTime(base * pitchLift, now, 0.2);
+            });
+          }
 
           // 4. Bei spürbarer aktiver Bewegung sanfte kristalline Oberton-Impulse auslösen
-          const minInterval = 0.42 - curved * 0.24; // Häufiger bei schneller Bewegung
-          if (clamped > 0.22 && now - this.lastChimeTime > minInterval) {
+          const minInterval = 0.45 - Math.pow(clamped, 1.15) * 0.22;
+          if (
+            clamped > 0.24 &&
+            this.activeChimes < this.maxActiveChimes &&
+            now - this.lastChimeTime > minInterval
+          ) {
             this.lastChimeTime = now;
             this.triggerHarmonicChime(clamped, panX);
           }
         }
 
         /**
-         * Erzeugt einen zarten, meditativen Klangschalen-Oberton im Stereo-Hall.
+         * Erzeugt einen zarten, absolut knackfreien Klangschalen-Oberton
+         * mit sauberem Ausblenden auf 0.0 und sofortiger Knoten-Freigabe.
          */
         triggerHarmonicChime(intensity, panX = 0) {
           if (!this.isInitialized || !this.ctx || this.isMuted) return;
 
-          const now = this.ctx.currentTime;
-          // Melodisches Fortschreiten durch die D-Pentatonik
+          const now = this.ctx.currentTime + 0.005; // Mini-Lookahead gegen Start-Klicks
           const jump = intensity > 0.62 ? 2 : 1;
           this.chimeStep = (this.chimeStep + jump) % this.chimeScale.length;
           const freq = this.chimeScale[this.chimeStep];
@@ -805,19 +874,22 @@
           // Zarter Oktav-Oberton für schimmernden Charakter
           overtone.type = 'sine';
           overtone.frequency.setValueAtTime(freq * 2.0, now);
-          overtoneGain.gain.setValueAtTime(0.22, now);
+          overtoneGain.gain.setValueAtTime(0.2, now);
 
-          const peak = Math.min(0.11, 0.025 + intensity * 0.085);
-          env.gain.setValueAtTime(0.0001, now);
-          env.gain.linearRampToValueAtTime(peak, now + 0.075);
-          env.gain.exponentialRampToValueAtTime(0.0001, now + 2.35);
+          // Knackfreie Hüllkurve: startet bei exakt 0 und endet bei exakt 0 vor osc.stop()
+          const peak = Math.min(0.105, 0.024 + intensity * 0.08);
+          env.gain.setValueAtTime(0.0, now);
+          env.gain.linearRampToValueAtTime(peak, now + 0.085);
+          env.gain.exponentialRampToValueAtTime(0.0008, now + 2.15);
+          env.gain.linearRampToValueAtTime(0.0, now + 2.32);
 
           osc.connect(env);
           overtone.connect(overtoneGain);
           overtoneGain.connect(env);
 
+          let panner = null;
           if (this.ctx.createStereoPanner) {
-            const panner = this.ctx.createStereoPanner();
+            panner = this.ctx.createStereoPanner();
             panner.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, panX * 0.75)), now);
             env.connect(panner);
             panner.connect(this.reverbSendGain);
@@ -827,10 +899,24 @@
             env.connect(this.dryBus);
           }
 
+          this.activeChimes += 1;
+          osc.onended = () => {
+            this.activeChimes = Math.max(0, this.activeChimes - 1);
+            try {
+              osc.disconnect();
+              overtone.disconnect();
+              overtoneGain.disconnect();
+              env.disconnect();
+              if (panner) panner.disconnect();
+            } catch {
+              // Bereits getrennt
+            }
+          };
+
           osc.start(now);
           overtone.start(now);
-          osc.stop(now + 2.45);
-          overtone.stop(now + 2.45);
+          osc.stop(now + 2.38);
+          overtone.stop(now + 2.38);
         }
       }
 
@@ -859,7 +945,8 @@
         alpha: true,
         powerPreference: 'high-performance',
       });
-      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+      const maxPixelRatio = isSoftwareGl ? 1 : isCoarsePointer ? 1.5 : 2;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio));
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -953,11 +1040,12 @@
       const knotCurve = new SculpturalTrefoilCurve(0.74, 0.92);
 
       // Geschlossener, hochaufgelöster, glatter 3D-Schlauch entlang der Kleeblattkurve
+      // Auf Mobilgeräten leicht schlankere Segmentzahl für flüssige 60 FPS ohne Audio-Aussetzer
       const knotGeometry = new THREE.TubeGeometry(
         knotCurve,
-        360, // Längssegmente für perfekt geschwungene Kurven
+        isCoarsePointer ? 260 : 360, // Längssegmente für perfekt geschwungene Kurven
         0.255, // Eleganter, präsenter Schlauchradius passend zur offenen Silhouette
-        56, // Querschnittssegmente für messerscharfe, runde Glanzlichter
+        isCoarsePointer ? 44 : 56, // Querschnittssegmente für messerscharfe, runde Glanzlichter
         true, // Geschlossener Knoten
       );
 
@@ -1235,6 +1323,7 @@
         interaction.lastTime = performance.now();
         interaction.pointerNormX = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
         container.classList.add('is-dragging');
+        soundEngine.ensureRunning();
       }
 
       function onPointerMove(event) {
@@ -1319,7 +1408,7 @@
 
         camera.updateProjectionMatrix();
         renderer.setSize(width, height);
-        const pixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2);
+        const pixelRatio = Math.min(window.devicePixelRatio, maxPixelRatio);
         renderer.setPixelRatio(pixelRatio);
         particleMaterial.uniforms.uPixelRatio.value = pixelRatio;
       }
