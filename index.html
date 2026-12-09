@@ -220,12 +220,14 @@
       }
 
       .sound-activate-btn:focus-visible,
-      .audio-toggle-btn:focus-visible {
+      .footer-pill-btn:focus-visible {
         outline: 2px solid var(--focus-ring);
         outline-offset: 4px;
       }
 
-      .center-cta-wrapper.is-hidden .sound-activate-btn {
+      .center-cta-wrapper.is-hidden .sound-activate-btn,
+      .center-cta-wrapper.is-hidden .sound-activate-btn::before {
+        animation: none;
         pointer-events: none;
       }
 
@@ -287,18 +289,20 @@
         pointer-events: auto;
       }
 
-      /* Dezenter Stummschalten-Button nach Sound-Aktivierung */
+      /* Dezente Aktions-Buttons unten rechts (Ton & Vollbild) */
       .footer-actions {
         grid-column: 3;
         justify-self: end;
         display: flex;
         align-items: center;
+        gap: 10px;
       }
 
-      .audio-toggle-btn {
+      .footer-pill-btn {
         pointer-events: auto;
         display: inline-flex;
         align-items: center;
+        justify-content: center;
         gap: 8px;
         min-height: 40px;
         padding: 8px 16px;
@@ -311,14 +315,27 @@
         font-weight: 500;
         letter-spacing: 0.02em;
         white-space: nowrap;
+        flex-shrink: 0;
         cursor: pointer;
-        opacity: 0;
-        transform: translateY(8px);
         transition:
           opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1),
           transform 0.45s cubic-bezier(0.16, 1, 0.3, 1),
           background-color 0.2s ease,
           border-color 0.2s ease;
+      }
+
+      .footer-pill-btn:hover {
+        background: rgba(20, 26, 44, 0.88);
+        border-color: rgba(255, 255, 255, 0.28);
+      }
+
+      .footer-pill-btn:active {
+        transform: scale(0.97);
+      }
+
+      .audio-toggle-btn {
+        opacity: 0;
+        transform: translateY(8px);
       }
 
       .audio-toggle-btn.is-visible {
@@ -327,12 +344,58 @@
       }
 
       .audio-toggle-btn:not(.is-visible) {
+        display: none;
         pointer-events: none;
       }
 
-      .audio-toggle-btn:hover {
-        background: rgba(20, 26, 44, 0.88);
-        border-color: rgba(255, 255, 255, 0.28);
+      .fullscreen-toggle-btn.is-unsupported {
+        display: none;
+      }
+
+      /* Segmentierter Kammerton-Schalter (440 Hz / 432 Hz) */
+      .tuning-switch {
+        pointer-events: auto;
+        display: inline-flex;
+        align-items: center;
+        min-height: 40px;
+        padding: 3px;
+        gap: 2px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(10, 14, 24, 0.72);
+        flex-shrink: 0;
+      }
+
+      .tuning-option {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 32px;
+        padding: 4px 11px;
+        border: none;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.78rem;
+        font-weight: 500;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background-color 0.2s ease,
+          color 0.2s ease,
+          box-shadow 0.2s ease;
+      }
+
+      .tuning-option:hover:not(.is-active) {
+        color: var(--text-primary);
+      }
+
+      .tuning-option.is-active {
+        background: rgba(255, 255, 255, 0.14);
+        color: var(--text-primary);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
       }
 
       /* WebGL-Fallback-Hinweis (nur sichtbar, falls WebGL nicht verfügbar ist) */
@@ -373,16 +436,8 @@
         color: var(--text-muted);
       }
 
-      /* Responsives Mobile-Verhalten */
-      @media (max-width: 640px) {
-        .ui-layer {
-          padding:
-            max(20px, env(safe-area-inset-top, 20px))
-            16px
-            max(20px, env(safe-area-inset-bottom, 20px))
-            16px;
-        }
-
+      /* Responsives Tablet- & Mobile-Verhalten */
+      @media (max-width: 900px) {
         .scene-footer {
           display: flex;
           flex-direction: column;
@@ -396,11 +451,32 @@
 
         .footer-actions {
           justify-self: center;
+          flex-wrap: wrap;
+          justify-content: center;
+        }
+      }
+
+      @media (max-width: 640px) {
+        .ui-layer {
+          padding:
+            max(20px, env(safe-area-inset-top, 20px))
+            16px
+            max(20px, env(safe-area-inset-bottom, 20px))
+            16px;
         }
 
-        .audio-toggle-btn {
+        .footer-pill-btn {
           min-height: 44px;
           padding: 10px 18px;
+        }
+
+        .tuning-switch {
+          min-height: 44px;
+        }
+
+        .tuning-option {
+          min-height: 36px;
+          padding: 6px 13px;
         }
       }
 
@@ -428,9 +504,32 @@
         <span class="footer-spacer" aria-hidden="true"></span>
         <p class="scene-hint">Ziehen zum Drehen und Klingen lassen</p>
         <div class="footer-actions">
+          <div class="tuning-switch" role="group" aria-label="Kammerton-Stimmung wählen">
+            <button
+              id="tuning-440-btn"
+              class="tuning-option is-active"
+              type="button"
+              data-tuning="440"
+              aria-pressed="true"
+              aria-label="Stimmung auf 440 Hertz setzen"
+            >
+              440 Hz
+            </button>
+            <button
+              id="tuning-432-btn"
+              class="tuning-option"
+              type="button"
+              data-tuning="432"
+              aria-pressed="false"
+              aria-label="Stimmung auf 432 Hertz setzen"
+            >
+              432 Hz
+            </button>
+          </div>
+
           <button
             id="audio-toggle-btn"
-            class="audio-toggle-btn"
+            class="footer-pill-btn audio-toggle-btn"
             type="button"
             aria-pressed="true"
             aria-label="Ton stummschalten"
@@ -451,6 +550,32 @@
               <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
             </svg>
             <span id="audio-toggle-label">Ton an</span>
+          </button>
+
+          <button
+            id="fullscreen-toggle-btn"
+            class="footer-pill-btn fullscreen-toggle-btn"
+            type="button"
+            aria-pressed="false"
+            aria-label="Vollbild aktivieren"
+          >
+            <svg
+              id="fullscreen-toggle-icon"
+              class="sound-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+            <span id="fullscreen-toggle-label">Vollbild</span>
           </button>
         </div>
       </footer>
@@ -545,68 +670,73 @@
          - Sanfte, knackfreie Oberton-Glocken mit sauberer Ressourcen-Freigabe
          ===================================================================== */
       class KnotSoundEngine {
-        constructor() {
+        constructor(initialTuningHz = 440) {
           this.ctx = null;
           this.isInitialized = false;
           this.isMuted = false;
 
+          // Kammerton-Stimmung (440 Hz Standard oder 432 Hz)
+          this.tuningHz = initialTuningHz === 432 ? 432 : 440;
+          this.activeTuningRatio = this.tuningHz / 440;
+          this.isSwitchingTuning = false;
+          this.tuningSwitchTimer = 0;
+          this.lastPitchLift = 1;
+
           // Audio-Knoten-Referenzen
           this.masterGain = null;
+          this.tuningFadeGain = null;
           this.ambientFilter = null;
           this.ambientGain = null;
           this.shimmerFilter = null;
           this.shimmerGain = null;
+          this.majorShimmerGain = null;
+          this.minorShimmerGain = null;
           this.dryBus = null;
           this.reverbSendGain = null;
 
-          // Oszillator-Arrays für dynamische Tonhöhen-/Obertonmodulation
-          this.shimmerOscillators = [];
-          this.shimmerBaseFreqs = [293.66, 440.0, 554.37, 659.25, 880.0]; // D4, A4, C#5, E5, A5 (D-Maj9)
-          this.chimeScale = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66]; // D5-Pentatonik
+          // Oszillator-Referenzen für Stimmungsumschaltung & Modulation
+          this.droneVoices = [];
+          this.shimmerVoices = [];
+
+          // Oberton-Skalen auf Basis A4 = 440 Hz (werden live mit activeTuningRatio skaliert)
+          this.majorChimeScale = [587.33, 659.25, 739.99, 880.0, 987.77, 1108.73]; // D5, E5, F#5, A5, B5, C#6
+          this.neutralChimeScale = [587.33, 659.25, 880.0, 1174.66]; // D5, E5, A5, D6 (konfliktfreier Übergang)
+          this.minorChimeScale = [587.33, 659.25, 698.46, 880.0, 932.33, 1046.5]; // D5, E5, F5, A5, Bb5, C6
 
           // Drosselung & Stimmenbegrenzung gegen AudioParam-Überflutung & GC-Ruckler auf Android
           this.lastUpdateMs = 0;
           this.lastAppliedEnergy = -1;
+          this.lastAppliedMinorBlend = -1;
           this.lastChimeTime = 0;
           this.chimeStep = 0;
           this.activeChimes = 0;
-          this.maxActiveChimes = 4;
+          this.maxActiveChimes = 3;
+          this.muteSuspendTimer = 0;
         }
 
         /**
-         * Baut einen sehr leichten, warmen algorithmischen Stereo-Diffusions-Hall
-         * aus Allpass-Diffusern und drei teilerfremden Feedback-Delay-Linien.
-         * Verbraucht < 5 % der CPU-Last eines langen Stereo-ConvolverNode
-         * und verhindert zuverlässig Buffer-Underruns (Knacken) auf Android.
+         * Baut einen ultraleichten, warmen algorithmischen Stereo-Diffusions-Hall
+         * aus einem Allpass-Diffuser und zwei teilerfremden Stereo-Feedback-Delay-Linien.
          */
         createLightweightReverb(ctx, inputNode, outputNode, now) {
-          // Zwei sanfte Allpass-Stufen streuen Transienten weich auf
-          const diff1 = ctx.createBiquadFilter();
-          diff1.type = 'allpass';
-          diff1.frequency.setValueAtTime(740, now);
-          diff1.Q.setValueAtTime(0.7, now);
-
-          const diff2 = ctx.createBiquadFilter();
-          diff2.type = 'allpass';
-          diff2.frequency.setValueAtTime(1380, now);
-          diff2.Q.setValueAtTime(0.7, now);
-
-          inputNode.connect(diff1);
-          diff1.connect(diff2);
+          const diff = ctx.createBiquadFilter();
+          diff.type = 'allpass';
+          diff.frequency.setValueAtTime(920, now);
+          diff.Q.setValueAtTime(0.7, now);
+          inputNode.connect(diff);
 
           const wetMix = ctx.createGain();
-          wetMix.gain.setValueAtTime(0.46, now);
+          wetMix.gain.setValueAtTime(0.48, now);
           wetMix.connect(outputNode);
 
-          // Drei teilerfremde Stereo-Delay-Zweige mit Tiefpass-Dämpfung im Feedback
+          // Zwei teilerfremde Stereo-Delay-Zweige mit Tiefpass-Dämpfung im Feedback
           const tapConfigs = [
-            { time: 0.137, feedback: 0.46, dampHz: 1850, pan: -0.72 },
-            { time: 0.211, feedback: 0.5, dampHz: 1600, pan: 0.0 },
-            { time: 0.307, feedback: 0.48, dampHz: 1400, pan: 0.72 },
+            { time: 0.163, feedback: 0.48, dampHz: 1750, pan: -0.68 },
+            { time: 0.251, feedback: 0.5, dampHz: 1500, pan: 0.68 },
           ];
 
           for (const tap of tapConfigs) {
-            const delay = ctx.createDelay(0.5);
+            const delay = ctx.createDelay(0.4);
             delay.delayTime.setValueAtTime(tap.time, now);
 
             const damp = ctx.createBiquadFilter();
@@ -616,7 +746,7 @@
             const fb = ctx.createGain();
             fb.gain.setValueAtTime(tap.feedback, now);
 
-            diff2.connect(delay);
+            diff.connect(delay);
             delay.connect(damp);
             damp.connect(fb);
             fb.connect(delay);
@@ -656,6 +786,9 @@
             compressor.attack.setValueAtTime(0.02, now);
             compressor.release.setValueAtTime(0.25, now);
 
+            this.tuningFadeGain = this.ctx.createGain();
+            this.tuningFadeGain.gain.setValueAtTime(1.0, now);
+
             this.masterGain = this.ctx.createGain();
             this.masterGain.gain.setValueAtTime(0.0001, now);
             this.masterGain.gain.exponentialRampToValueAtTime(0.62, now + 1.8);
@@ -669,7 +802,8 @@
 
             dryBus.connect(compressor);
             this.createLightweightReverb(this.ctx, reverbSendGain, compressor, now);
-            compressor.connect(this.masterGain);
+            compressor.connect(this.tuningFadeGain);
+            this.tuningFadeGain.connect(this.masterGain);
             this.masterGain.connect(this.ctx.destination);
 
             this.dryBus = dryBus;
@@ -698,29 +832,28 @@
             breathDepth.connect(this.ambientFilter.frequency);
             breathLfo.start(now);
 
-            // Überlagerte Sinus- und Dreieck-Oszillatoren (harmonischer D-Grundakkord)
+            // Vier harmonische Sinus-/Dreieck-Oszillatoren (kompakt & warm, geringe Audio-CPU-Last)
             const droneVoices = [
-              { type: 'sine', freq: 73.42, detune: 0, gain: 0.42 }, // D2 Sub-Fundament
-              { type: 'triangle', freq: 110.0, detune: -3, gain: 0.16 }, // A2 Quinte
-              { type: 'sine', freq: 146.83, detune: -4, gain: 0.22 }, // D3 Oktave links
-              { type: 'sine', freq: 146.83, detune: 5, gain: 0.22 }, // D3 Oktave rechts (sanfte Schwebung)
-              { type: 'triangle', freq: 220.0, detune: 2, gain: 0.09 }, // A3 Wärme
-              { type: 'sine', freq: 293.66, detune: -6, gain: 0.06 }, // D4 zarter Glanz
+              { type: 'sine', freq: 73.42, detune: 0, gain: 0.44 }, // D2 Sub-Fundament
+              { type: 'triangle', freq: 110.0, detune: -3, gain: 0.18 }, // A2 Quinte
+              { type: 'sine', freq: 146.83, detune: -4, gain: 0.24 }, // D3 Oktave links
+              { type: 'sine', freq: 146.83, detune: 5, gain: 0.24 }, // D3 Oktave rechts (sanfte Schwebung)
             ];
 
             for (const voice of droneVoices) {
               const osc = this.ctx.createOscillator();
               const voiceGain = this.ctx.createGain();
               osc.type = voice.type;
-              osc.frequency.setValueAtTime(voice.freq, now);
+              osc.frequency.setValueAtTime(voice.freq * this.activeTuningRatio, now);
               osc.detune.setValueAtTime(voice.detune, now);
               voiceGain.gain.setValueAtTime(voice.gain, now);
               osc.connect(voiceGain);
               voiceGain.connect(this.ambientFilter);
               osc.start(now);
+              this.droneVoices.push({ osc, baseFreq: voice.freq });
             }
 
-            // --- SCHICHT B: INTERAKTIVER SCHIMMER & HARMONISCHE OBERTÖNE ---
+            // --- SCHICHT B: INTERAKTIVER SCHIMMER & HARMONISCHE OBERTÖNE (DUR <-> MOLL) ---
             this.shimmerFilter = this.ctx.createBiquadFilter();
             this.shimmerFilter.type = 'lowpass';
             this.shimmerFilter.frequency.setValueAtTime(520, now);
@@ -733,38 +866,53 @@
             this.shimmerGain.connect(dryBus);
             this.shimmerGain.connect(reverbSendGain);
 
-            // Harmonische Schimmer-Oszillatoren mit Stereo-Verteilung
-            const panPositions = [-0.65, -0.3, 0.0, 0.35, 0.65];
-            this.shimmerBaseFreqs.forEach((freq, idx) => {
+            // Zwei getrennte Harmonie-Subbusse für absolut weiches Equal-Power-Überblenden
+            this.majorShimmerGain = this.ctx.createGain();
+            this.majorShimmerGain.gain.setValueAtTime(1.0, now);
+            this.majorShimmerGain.connect(this.shimmerFilter);
+
+            this.minorShimmerGain = this.ctx.createGain();
+            this.minorShimmerGain.gain.setValueAtTime(0.0001, now);
+            this.minorShimmerGain.connect(this.shimmerFilter);
+
+            // Neutrale Anker (A4, E5) + D-Dur-Farbtöne (F#4, C#5) + D-Moll-Farbtöne (F4, C5)
+            const shimmerSpecs = [
+              { freq: 440.0, type: 'sine', detune: -3, gain: 0.14, pan: -0.5, target: this.shimmerFilter },
+              { freq: 659.25, type: 'sine', detune: 3, gain: 0.11, pan: 0.5, target: this.shimmerFilter },
+              { freq: 369.99, type: 'triangle', detune: -2, gain: 0.14, pan: -0.22, target: this.majorShimmerGain },
+              { freq: 554.37, type: 'sine', detune: 3, gain: 0.12, pan: 0.24, target: this.majorShimmerGain },
+              { freq: 349.23, type: 'triangle', detune: -4, gain: 0.14, pan: -0.22, target: this.minorShimmerGain },
+              { freq: 523.25, type: 'sine', detune: 4, gain: 0.12, pan: 0.24, target: this.minorShimmerGain },
+            ];
+
+            shimmerSpecs.forEach((spec) => {
               const osc = this.ctx.createOscillator();
               const voiceGain = this.ctx.createGain();
               const panner = this.ctx.createStereoPanner
                 ? this.ctx.createStereoPanner()
                 : null;
 
-              osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
-              osc.frequency.setValueAtTime(freq, now);
-              osc.detune.setValueAtTime((idx - 2) * 3.5, now);
-
-              // Höhere Obertöne etwas feiner dosieren
-              voiceGain.gain.setValueAtTime(0.16 / (1 + idx * 0.32), now);
+              osc.type = spec.type;
+              osc.frequency.setValueAtTime(spec.freq * this.activeTuningRatio, now);
+              osc.detune.setValueAtTime(spec.detune, now);
+              voiceGain.gain.setValueAtTime(spec.gain, now);
 
               osc.connect(voiceGain);
               if (panner) {
-                panner.pan.setValueAtTime(panPositions[idx], now);
+                panner.pan.setValueAtTime(spec.pan, now);
                 voiceGain.connect(panner);
-                panner.connect(this.shimmerFilter);
+                panner.connect(spec.target);
               } else {
-                voiceGain.connect(this.shimmerFilter);
+                voiceGain.connect(spec.target);
               }
               osc.start(now);
-              this.shimmerOscillators.push(osc);
+              this.shimmerVoices.push({ osc, baseFreq: spec.freq });
             });
 
             this.isInitialized = true;
 
-            // Sanfter Willkommens-Oberton beim Aktivieren
-            this.triggerHarmonicChime(0.45, 0);
+            // Sanfter Willkommens-Oberton in D-Dur beim Aktivieren
+            this.triggerHarmonicChime(0.45, 0, 0);
           }
 
           if (this.ctx.state === 'suspended') {
@@ -773,8 +921,8 @@
         }
 
         /**
-         * Stellt sicher, dass der AudioContext nach Unterbrechungen (z. B. Android-Benachrichtigungen)
-         * beim nächsten Nutzerkontakt wieder sanft läuft.
+         * Stellt sicher, dass der AudioContext nach Unterbrechungen (z. B. Tab-Wechsel)
+         * wieder sanft läuft.
          */
         ensureRunning() {
           if (this.isInitialized && this.ctx && !this.isMuted && this.ctx.state === 'suspended') {
@@ -783,44 +931,130 @@
         }
 
         /**
-         * Schaltet den Ton weich stumm oder wieder aktiv.
+         * Pausiert den Audio-Thread bei ausgeblendetem Tab (0 % Audio-CPU im Hintergrund).
+         */
+        setBackgroundPaused(paused) {
+          if (!this.isInitialized || !this.ctx || this.isMuted) return;
+          if (paused && this.ctx.state === 'running') {
+            this.ctx.suspend().catch(() => {});
+          } else if (!paused && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        /**
+         * Schaltet den Ton weich stumm und pausiert den Audio-Thread für 0 % CPU-Last.
          */
         setMuted(muted) {
           this.isMuted = muted;
           if (!this.isInitialized || !this.ctx) return;
+          window.clearTimeout(this.muteSuspendTimer);
+
+          if (!muted && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+
           const now = this.ctx.currentTime;
           const targetGain = muted ? 0.0001 : 0.62;
           this.masterGain.gain.cancelScheduledValues(now);
-          this.masterGain.gain.setTargetAtTime(targetGain, now, 0.14);
+          this.masterGain.gain.setTargetAtTime(targetGain, now, 0.08);
+
+          if (muted) {
+            this.muteSuspendTimer = window.setTimeout(() => {
+              if (this.isMuted && this.ctx && this.ctx.state === 'running') {
+                this.ctx.suspend().catch(() => {});
+              }
+            }, 340);
+          }
         }
 
         /**
-         * Aktualisiert Klangfarbe, Filter-Öffnung, Lautstärke und Oberton-Tonhöhe
-         * gedrosselt (~22 Hz), damit die AudioParam-Queue auf mobilen 90/120-Hz-Displays
-         * niemals überlastet wird.
+         * Wendet die aktive Kammerton-Stimmung sofort auf alle laufenden Oszillatoren an.
+         */
+        applyOscillatorTuning(atTime) {
+          for (const voice of this.droneVoices) {
+            voice.osc.frequency.cancelScheduledValues(atTime);
+            voice.osc.frequency.setValueAtTime(voice.baseFreq * this.activeTuningRatio, atTime);
+          }
+          for (const voice of this.shimmerVoices) {
+            voice.osc.frequency.cancelScheduledValues(atTime);
+            voice.osc.frequency.setValueAtTime(
+              voice.baseFreq * this.activeTuningRatio * this.lastPitchLift,
+              atTime,
+            );
+          }
+        }
+
+        /**
+         * Schaltet die Stimmung zwischen 440 Hz und 432 Hz um.
+         * Bei laufendem Ton wird kurz und weich aus- und in der neuen Stimmung wieder eingeblendet.
+         */
+        setTuning(hz) {
+          const nextHz = hz === 432 ? 432 : 440;
+          if (nextHz === this.tuningHz) return;
+          this.tuningHz = nextHz;
+          window.clearTimeout(this.tuningSwitchTimer);
+
+          if (!this.isInitialized || !this.ctx) {
+            this.activeTuningRatio = nextHz / 440;
+            return;
+          }
+
+          if (this.isMuted || this.ctx.state !== 'running') {
+            this.isSwitchingTuning = false;
+            this.activeTuningRatio = nextHz / 440;
+            this.applyOscillatorTuning(this.ctx.currentTime);
+            this.tuningFadeGain.gain.cancelScheduledValues(this.ctx.currentTime);
+            this.tuningFadeGain.gain.setValueAtTime(1.0, this.ctx.currentTime);
+            return;
+          }
+
+          const now = this.ctx.currentTime;
+          this.isSwitchingTuning = true;
+          this.tuningFadeGain.gain.cancelScheduledValues(now);
+          this.tuningFadeGain.gain.setTargetAtTime(0.0001, now, 0.055);
+
+          this.tuningSwitchTimer = window.setTimeout(() => {
+            this.activeTuningRatio = this.tuningHz / 440;
+            this.isSwitchingTuning = false;
+            if (!this.ctx) return;
+
+            const t = this.ctx.currentTime;
+            this.applyOscillatorTuning(t);
+            this.tuningFadeGain.gain.cancelScheduledValues(t);
+            this.tuningFadeGain.gain.setTargetAtTime(1.0, t, 0.11);
+          }, 250);
+        }
+
+        /**
+         * Aktualisiert Klangfarbe, Filter-Öffnung, Lautstärke sowie das sanfte
+         * Dur/Moll-Überblenden gedrosselt (~22 Hz), damit die AudioParam-Queue
+         * auf mobilen 90/120-Hz-Displays niemals überlastet wird.
          * @param {number} energy - Geglättete Bewegungsintensität [0..1]
          * @param {number} panX - Horizontale Zeigerposition [-1..1] für Stereo-Tiefe
          * @param {boolean} isActivelyDragging - Ob der Nutzer gerade aktiv zieht
+         * @param {number} minorBlend - Harmonie-Mischung [0 = D-Dur, 1 = D-Moll]
          */
-        update(energy, panX = 0, isActivelyDragging = false) {
+        update(energy, panX = 0, isActivelyDragging = false, minorBlend = 0) {
           if (!this.isInitialized || !this.ctx || this.isMuted || this.ctx.state !== 'running') {
             return;
           }
 
-          // Maximal alle 45 ms aktualisieren (sanfter als die 140-320 ms Filter-Zeitkonstanten)
+          // Maximal alle 45 ms aktualisieren (sanfter als die Filter- & Crossfade-Zeitkonstanten)
           const nowMs = performance.now();
           if (nowMs - this.lastUpdateMs < 45) return;
           this.lastUpdateMs = nowMs;
 
           const now = this.ctx.currentTime;
           const clamped = Math.max(0, Math.min(1, energy));
+          const clampedMinor = Math.max(0, Math.min(1, minorBlend));
 
           // Redundante AudioParam-Aufrufe im völligen Ruhezustand vermeiden
           if (Math.abs(clamped - this.lastAppliedEnergy) > 0.004 || clamped > 0.01) {
             this.lastAppliedEnergy = clamped;
             const curved = Math.pow(clamped, 1.15);
 
-            // 1. Ambient-Filter öffnet sich sanft bei Bewegung (320 Hz -> 1250 Hz)
+            // 1. Neutraler Ambient-Filter öffnet sich sanft bei Bewegung (320 Hz -> 1250 Hz)
             const targetAmbientCutoff = 320 + curved * 930;
             this.ambientFilter.frequency.setTargetAtTime(targetAmbientCutoff, now, 0.18);
 
@@ -831,37 +1065,62 @@
             this.shimmerGain.gain.setTargetAtTime(targetShimmerGain, now, gainTimeConst);
             this.shimmerFilter.frequency.setTargetAtTime(targetShimmerCutoff, now, 0.16);
 
-            // 3. Sanfte harmonische Tonhöhen-Anhebung bei höherem Tempo
-            this.shimmerOscillators.forEach((osc, idx) => {
-              const base = this.shimmerBaseFreqs[idx];
-              const pitchLift = 1 + curved * (0.018 + idx * 0.008);
-              osc.frequency.setTargetAtTime(base * pitchLift, now, 0.2);
-            });
+            // 3. Sehr subtile Lebendigkeit bei höherem Tempo (hält Dur/Moll rein gestimmt)
+            const pitchLift = 1 + curved * 0.006;
+            this.lastPitchLift = pitchLift;
+            if (!this.isSwitchingTuning) {
+              for (const voice of this.shimmerVoices) {
+                voice.osc.frequency.setTargetAtTime(
+                  voice.baseFreq * this.activeTuningRatio * pitchLift,
+                  now,
+                  0.22,
+                );
+              }
+            }
           }
 
-          // 4. Bei spürbarer aktiver Bewegung sanfte kristalline Oberton-Impulse auslösen
-          const minInterval = 0.45 - Math.pow(clamped, 1.15) * 0.22;
+          // 4. Sanftes Equal-Power-Überblenden zwischen Dur- und Moll-Schimmer über wenige Sekunden
+          if (Math.abs(clampedMinor - this.lastAppliedMinorBlend) > 0.004) {
+            this.lastAppliedMinorBlend = clampedMinor;
+            const angle = clampedMinor * Math.PI * 0.5;
+            const majorLevel = Math.max(0.0001, Math.cos(angle));
+            const minorLevel = Math.max(0.0001, Math.sin(angle));
+            this.majorShimmerGain.gain.setTargetAtTime(majorLevel, now, 0.72);
+            this.minorShimmerGain.gain.setTargetAtTime(minorLevel, now, 0.72);
+          }
+
+          // 5. Bei ruhiger wie auch schneller Bewegung sanfte kristalline Oberton-Impulse auslösen
+          const minInterval = 0.52 - Math.pow(clamped, 1.15) * 0.28;
           if (
-            clamped > 0.24 &&
+            !this.isSwitchingTuning &&
+            clamped > 0.16 &&
             this.activeChimes < this.maxActiveChimes &&
             now - this.lastChimeTime > minInterval
           ) {
             this.lastChimeTime = now;
-            this.triggerHarmonicChime(clamped, panX);
+            this.triggerHarmonicChime(clamped, panX, clampedMinor);
           }
         }
 
         /**
          * Erzeugt einen zarten, absolut knackfreien Klangschalen-Oberton
+         * in D-Dur (ruhig), neutraler Brücke (Übergang) oder D-Moll (hektisch)
          * mit sauberem Ausblenden auf 0.0 und sofortiger Knoten-Freigabe.
          */
-        triggerHarmonicChime(intensity, panX = 0) {
+        triggerHarmonicChime(intensity, panX = 0, minorBlend = 0) {
           if (!this.isInitialized || !this.ctx || this.isMuted) return;
 
           const now = this.ctx.currentTime + 0.005; // Mini-Lookahead gegen Start-Klicks
+          const activeScale =
+            minorBlend < 0.35
+              ? this.majorChimeScale
+              : minorBlend > 0.65
+                ? this.minorChimeScale
+                : this.neutralChimeScale;
+
           const jump = intensity > 0.62 ? 2 : 1;
-          this.chimeStep = (this.chimeStep + jump) % this.chimeScale.length;
-          const freq = this.chimeScale[this.chimeStep];
+          this.chimeStep = (this.chimeStep + jump) % activeScale.length;
+          const freq = activeScale[this.chimeStep] * this.activeTuningRatio;
 
           const osc = this.ctx.createOscillator();
           const overtone = this.ctx.createOscillator();
@@ -920,7 +1179,26 @@
         }
       }
 
-      const soundEngine = new KnotSoundEngine();
+      const TUNING_STORAGE_KEY = 'tripolarity-tuning-hz';
+
+      function loadSavedTuningHz() {
+        try {
+          return window.localStorage.getItem(TUNING_STORAGE_KEY) === '432' ? 432 : 440;
+        } catch {
+          return 440;
+        }
+      }
+
+      function saveTuningHz(hz) {
+        try {
+          window.localStorage.setItem(TUNING_STORAGE_KEY, String(hz));
+        } catch {
+          // Privater Modus oder Speicher nicht verfügbar
+        }
+      }
+
+      const initialTuningHz = loadSavedTuningHz();
+      const soundEngine = new KnotSoundEngine(initialTuningHz);
 
       /* =====================================================================
          3. THREE.JS SZENE, RENDERER, KAMERA & STUDIO-BELEUCHTUNG
@@ -928,8 +1206,22 @@
       const container = document.getElementById('canvas-container');
 
       const scene = new THREE.Scene();
-      // Subtiler dunkler Tiefennebel für sanftes Ausblenden ferner Partikel
-      scene.fog = new THREE.FogExp2(0x05070e, 0.032);
+
+      // Dunkler radialer Hintergrund direkt in WebGL (vermeidet teures Vollbild-Alpha-Compositing!)
+      const bgCanvas = document.createElement('canvas');
+      bgCanvas.width = 256;
+      bgCanvas.height = 256;
+      const bgCtx = bgCanvas.getContext('2d');
+      const bgGrad = bgCtx.createRadialGradient(128, 122, 6, 128, 128, 165);
+      bgGrad.addColorStop(0, '#141a2e');
+      bgGrad.addColorStop(0.46, '#080b14');
+      bgGrad.addColorStop(1, '#020306');
+      bgCtx.fillStyle = bgGrad;
+      bgCtx.fillRect(0, 0, 256, 256);
+
+      const bgTexture = new THREE.CanvasTexture(bgCanvas);
+      bgTexture.colorSpace = THREE.SRGBColorSpace;
+      scene.background = bgTexture;
 
       // Perspektivische Kamera (wird beim Resize responsiv angepasst)
       const camera = new THREE.PerspectiveCamera(
@@ -939,78 +1231,71 @@
         100,
       );
 
-      // WebGLRenderer mit transparentem Hintergrund für den CSS-Radialverlauf
+      // Opaker WebGLRenderer (alpha: false) -> direktes GPU-Scanout ohne Browser-Alpha-Blending
       const renderer = new THREE.WebGLRenderer({
         antialias: !isSoftwareGl,
-        alpha: true,
-        powerPreference: 'high-performance',
+        alpha: false,
+        powerPreference: 'default',
       });
-      const maxPixelRatio = isSoftwareGl ? 1 : isCoarsePointer ? 1.5 : 2;
+      const maxPixelRatio = isSoftwareGl ? 1 : isCoarsePointer ? 1.25 : 1.5;
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio));
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.08;
-      renderer.setClearColor(0x000000, 0);
       container.appendChild(renderer.domElement);
 
       // Prozedurale Studio-Umgebungsreflexion mit weichen Softbox-Streifen
-      // für messerscharfe, geschwungene weiße Glanzlichter auf dem Lackschlauch
+      // (Fill- und Rim-Reflexe sind direkt in der Environment-Map gebacken -> 0 Rechenkosten pro Frame!)
       const envScene = new RoomEnvironment();
       const softboxMatStrong = new THREE.MeshBasicMaterial({ color: 0xffffff });
       const softboxMatSoft = new THREE.MeshBasicMaterial({ color: 0xdce6f7 });
 
-      // Oberer langer Studio-Lichtstreifen (erzeugt das obere Glanzband auf den Bögen)
       const topStrip = new THREE.Mesh(new THREE.PlaneGeometry(14, 3.2), softboxMatStrong);
       topStrip.position.set(0, 7.5, 3.5);
       topStrip.lookAt(0, 0, 0);
       envScene.add(topStrip);
 
-      // Linke & rechte geschwungene Studio-Softboxen für durchgängige weiße Kontur-Highlights
-      const leftStrip = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 12), softboxMatSoft);
+      const leftStrip = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 12), softboxMatSoft);
       leftStrip.position.set(-8.5, 1.5, 4.0);
       leftStrip.lookAt(0, 0, 0);
       envScene.add(leftStrip);
 
-      const rightStrip = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 12), softboxMatSoft);
+      const rightStrip = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 12), softboxMatSoft);
       rightStrip.position.set(8.5, 1.0, 4.5);
       rightStrip.lookAt(0, 0, 0);
       envScene.add(rightStrip);
 
+      const backRimStrip = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.2), softboxMatSoft);
+      backRimStrip.position.set(0, 3.5, -8.2);
+      backRimStrip.lookAt(0, 0, 0);
+      envScene.add(backRimStrip);
+
       const pmremGenerator = new THREE.PMREMGenerator(renderer);
       const envRenderTarget = pmremGenerator.fromScene(envScene, 0.025);
       scene.environment = envRenderTarget.texture;
-      scene.environmentIntensity = 0.92;
+      scene.environmentIntensity = 1.05;
       pmremGenerator.dispose();
+      envScene.dispose();
       softboxMatStrong.dispose();
       softboxMatSoft.dispose();
       topStrip.geometry.dispose();
       leftStrip.geometry.dispose();
       rightStrip.geometry.dispose();
+      backRimStrip.geometry.dispose();
 
-      // Ausgewogene Studio-Beleuchtung für tiefe Farbsättigung und brillante Glanzkanten
-      const hemiLight = new THREE.HemisphereLight(0xf2f6ff, 0x1a1e2b, 0.72);
+      // Effiziente 2-Licht-Kombination (Rest kommt kostenfrei aus der Studio-PMREM-Umgebung)
+      const hemiLight = new THREE.HemisphereLight(0xf2f6ff, 0x1a1e2b, 0.85);
       scene.add(hemiLight);
 
-      const keyLight = new THREE.DirectionalLight(0xffffff, 2.05);
+      const keyLight = new THREE.DirectionalLight(0xffffff, 2.25);
       keyLight.position.set(4.5, 7.2, 6.8);
       scene.add(keyLight);
-
-      const fillLight = new THREE.DirectionalLight(0xd6e4ff, 1.15);
-      fillLight.position.set(-6.5, -1.5, 5.2);
-      scene.add(fillLight);
-
-      const rimLight = new THREE.DirectionalLight(0xeef4ff, 1.35);
-      rimLight.position.set(0.5, 3.5, -7.8);
-      scene.add(rimLight);
 
       /* =====================================================================
          4. KLEEBATTKNOTEN (TREFOIL KNOT) — OFFENE SKULPTURALE FORM & GLANZ-SHADER
          Verwendet eine parametrische, dreifach-symmetrische Kleeblatt-Kurve
-         mit drei weit geöffneten, geschwungenen Schlaufen und einem glatten,
-         hochglänzenden Schlauch. Der Custom Shader lässt Blau, Rot und Grün
-         (mit leuchtenden Übergängen über Violett, Gelb/Orange und Cyan)
-         nahtlos und endlos entlang der Kurve zirkulieren.
+         mit optimierter Segmentzahl und leichtgewichtigem PBR-Glanz-Material.
          ===================================================================== */
       const knotGroup = new THREE.Group();
       scene.add(knotGroup);
@@ -1039,13 +1324,12 @@
 
       const knotCurve = new SculpturalTrefoilCurve(0.74, 0.92);
 
-      // Geschlossener, hochaufgelöster, glatter 3D-Schlauch entlang der Kleeblattkurve
-      // Auf Mobilgeräten leicht schlankere Segmentzahl für flüssige 60 FPS ohne Audio-Aussetzer
+      // Geschlossener, sauber gerundeter 3D-Schlauch mit ~70 % weniger Dreiecken bei identischer Glätte
       const knotGeometry = new THREE.TubeGeometry(
         knotCurve,
-        isCoarsePointer ? 260 : 360, // Längssegmente für perfekt geschwungene Kurven
+        isCoarsePointer ? 144 : 192, // Längssegmente (~1,8° pro Schritt)
         0.255, // Eleganter, präsenter Schlauchradius passend zur offenen Silhouette
-        isCoarsePointer ? 44 : 56, // Querschnittssegmente für messerscharfe, runde Glanzlichter
+        isCoarsePointer ? 24 : 32, // Querschnittssegmente mit weichen Phong-Normalen
         true, // Geschlossener Knoten
       );
 
@@ -1056,16 +1340,13 @@
         uEnergy: { value: 0 },
       };
 
-      // Hochglänzende, glatte Glas-/Lack-Oberfläche (dielektrisch für reinweiße Studio-Reflexe)
-      const knotMaterial = new THREE.MeshPhysicalMaterial({
+      // Schlankes MeshStandardMaterial (halb so schwer wie MeshPhysicalMaterial mit Clearcoat,
+      // erzeugt dank niedriger Roughness & Studio-Softbox-PMREM identisch knackige weiße Glanzlichter)
+      const knotMaterial = new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        roughness: 0.085,
+        roughness: 0.068,
         metalness: 0.0,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.035,
-        ior: 1.54,
-        reflectivity: 1.0,
-        envMapIntensity: 1.35,
+        envMapIntensity: 1.5,
       });
 
       // Custom Vertex- & Fragment-Shader für endlosen, hochbrillanten Farbfluss entlang vKnotUv.x
@@ -1074,7 +1355,6 @@
         shader.uniforms.uFlowPhase = knotShaderUniforms.uFlowPhase;
         shader.uniforms.uEnergy = knotShaderUniforms.uEnergy;
 
-        // Vertex-Shader: U- und V-Koordinaten des Schlauchs als Varying weitergeben
         shader.vertexShader = shader.vertexShader
           .replace(
             '#include <common>',
@@ -1091,8 +1371,6 @@
             `,
           );
 
-        // Fragment-Shader: Fließender spektraler Drei-Farben-Verlauf (Blau, Rot, Grün)
-        // mit leuchtenden Übergängen über Violett, Gelb/Orange und Cyan/Türkis
         shader.fragmentShader = shader.fragmentShader
           .replace(
             '#include <common>',
@@ -1115,14 +1393,9 @@
             // nahtlos verbunden über Violett/Magenta, Gelb/Orange und Türkis/Cyan.
             vec3 computeTrefoilFlowColor(vec2 uv, float phase) {
               float h = fract(0.1666667 - (uv.x - phase));
-
-              // Sanfte, harmonische Betonung der drei Hauptfarben Blau, Rot und Grün
-              float s = 0.94;
-              float v = 0.96;
-              vec3 srgb = hsv2srgb(vec3(h, s, v));
-
-              // Umrechnung in linearen Farbraum für tiefe, realistische PBR-Sättigung
-              return pow(srgb, vec3(2.2));
+              vec3 srgb = hsv2srgb(vec3(h, 0.94, 0.96));
+              // Schnelle Näherung für sRGB -> Linear (spart teures pow() pro Fragment)
+              return srgb * srgb;
             }
             `,
           )
@@ -1140,8 +1413,9 @@
             #include <emissivemap_fragment>
             // Dezente transluzente Glas-Tiefenwirkung + leichtes Aufleuchten bei schneller Bewegung
             vec3 viewDirFrag = normalize(vViewPosition);
-            float fresnel = pow(1.0 - clamp(abs(dot(normal, viewDirFrag)), 0.0, 1.0), 2.4);
-            float emissiveBoost = 0.075 + uEnergy * 0.2 + fresnel * (0.16 + uEnergy * 0.28);
+            float ndv = 1.0 - clamp(abs(dot(normal, viewDirFrag)), 0.0, 1.0);
+            float fresnel = ndv * ndv * ndv;
+            float emissiveBoost = 0.08 + uEnergy * 0.2 + fresnel * (0.18 + uEnergy * 0.28);
             totalEmissiveRadiance += knotFlowCol * emissiveBoost;
             `,
           );
@@ -1150,37 +1424,12 @@
       const knotMesh = new THREE.Mesh(knotGeometry, knotMaterial);
       knotGroup.add(knotMesh);
 
-      // Feiner, dezenter Lichtschein hinter dem Knoten für atmosphärische Tiefe
-      const glowCanvas = document.createElement('canvas');
-      glowCanvas.width = 256;
-      glowCanvas.height = 256;
-      const gCtx = glowCanvas.getContext('2d');
-      const radialGrad = gCtx.createRadialGradient(128, 128, 10, 128, 128, 128);
-      radialGrad.addColorStop(0, 'rgba(140, 170, 235, 0.14)');
-      radialGrad.addColorStop(0.45, 'rgba(70, 88, 140, 0.05)');
-      radialGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      gCtx.fillStyle = radialGrad;
-      gCtx.fillRect(0, 0, 256, 256);
-
-      const glowTexture = new THREE.CanvasTexture(glowCanvas);
-      glowTexture.colorSpace = THREE.SRGBColorSpace;
-      const glowSpriteMaterial = new THREE.SpriteMaterial({
-        map: glowTexture,
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        opacity: 0.45,
-      });
-      const centerGlowSprite = new THREE.Sprite(glowSpriteMaterial);
-      centerGlowSprite.scale.set(7.6, 7.6, 1);
-      scene.add(centerGlowSprite);
-
       /* =====================================================================
          5. SCHWEBENDE HINTERGRUND-PARTIKEL (STAUBKÖRNER / STERNE)
-         Verteilt im 3D-Raum rund um den Knoten -> erzeugen räumliche Tiefe
-         und Parallaxe bei jeder Kamerabewegung.
+         Kompakte Partikelzahl mit schnellem Shader für räumliche Parallaxe
+         bei minimaler GPU-/CPU-Last.
          ===================================================================== */
-      const PARTICLE_COUNT = 260;
+      const PARTICLE_COUNT = isCoarsePointer ? 110 : 150;
       const particlePositions = new Float32Array(PARTICLE_COUNT * 3);
       const particleScales = new Float32Array(PARTICLE_COUNT);
       const particlePhases = new Float32Array(PARTICLE_COUNT);
@@ -1194,7 +1443,6 @@
       ];
 
       for (let i = 0; i < PARTICLE_COUNT; i++) {
-        // Gleichmäßige Verteilung in einer Kugelschale (Radius 6.5 bis 26)
         const radius = 6.5 + Math.pow(Math.random(), 0.72) * 19.5;
         const theta = Math.random() * Math.PI * 2;
         const phi = Math.acos(2 * Math.random() - 1);
@@ -1203,7 +1451,7 @@
         particlePositions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
         particlePositions[i * 3 + 2] = radius * Math.cos(phi);
 
-        particleScales[i] = 0.6 + Math.random() * 2.1;
+        particleScales[i] = 0.65 + Math.random() * 2.0;
         particlePhases[i] = Math.random() * Math.PI * 2;
 
         const tint = paletteTints[Math.floor(Math.random() * paletteTints.length)];
@@ -1218,7 +1466,6 @@
       particleGeometry.setAttribute('aPhase', new THREE.BufferAttribute(particlePhases, 1));
       particleGeometry.setAttribute('color', new THREE.BufferAttribute(particleColors, 3));
 
-      // Custom ShaderMaterial für weiche, runde, sanft funkelnde Staubkörner
       const particleMaterial = new THREE.ShaderMaterial({
         uniforms: {
           uTime: { value: 0 },
@@ -1236,21 +1483,17 @@
             vColor = color;
             vec3 pos = position;
 
-            // Sehr langsames, organisches Schweben jedes Partikels
             float drift = uTime * 0.14 + aPhase;
-            pos.x += sin(drift * 0.9) * 0.22;
-            pos.y += cos(drift * 0.75) * 0.26;
-            pos.z += sin(drift * 0.65 + 1.4) * 0.22;
+            pos.y += cos(drift * 0.75) * 0.24;
+            pos.x += sin(drift * 0.85) * 0.2;
 
             vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
             gl_Position = projectionMatrix * mvPosition;
 
-            // Größen-Skalierung abhängig von der Kamera-Distanz
             float size = aScale * 26.0 * uPixelRatio * (1.0 / max(1.0, -mvPosition.z));
-            gl_PointSize = clamp(size, 1.5, 16.0);
+            gl_PointSize = clamp(size, 1.5, 14.0);
 
-            // Dezentes Funkeln + sanftes Ausblenden in großer Entfernung
-            float twinkle = 0.55 + 0.45 * sin(uTime * 0.9 + aPhase * 3.0);
+            float twinkle = 0.58 + 0.42 * sin(uTime * 0.85 + aPhase * 3.0);
             float distFade = smoothstep(32.0, 9.0, -mvPosition.z);
             vAlpha = twinkle * distFade * 0.72;
           }
@@ -1260,11 +1503,11 @@
           varying float vAlpha;
 
           void main() {
-            float d = length(gl_PointCoord - vec2(0.5));
-            if (d > 0.5) discard;
-            // Weicher radialer Lichtpunkt statt harter Quadrate
-            float softCircle = pow(1.0 - d * 2.0, 2.2);
-            gl_FragColor = vec4(vColor, softCircle * vAlpha);
+            vec2 p = gl_PointCoord - vec2(0.5);
+            float d2 = dot(p, p);
+            if (d2 > 0.25) discard;
+            float t = 1.0 - d2 * 4.0;
+            gl_FragColor = vec4(vColor, t * t * vAlpha);
           }
         `,
         transparent: true,
@@ -1291,7 +1534,7 @@
       controls.minPolarAngle = 0.08;
       controls.maxPolarAngle = Math.PI - 0.08;
 
-      // Zustände für natürliches Anschubsen (Schwung/Trägheit) & Sound-Reaktivität
+      // Zustände für natürliches Anschubsen (Schwung/Trägheit), Hektik-Erkennung & Sound-Reaktivität
       const interaction = {
         isPointerDown: false,
         lastX: 0,
@@ -1306,24 +1549,44 @@
         // Aktuelle geglättete Bewegungsenergie [0..1] für Sound & visuelles Leuchten
         energy: 0,
         rawSpeed: 0,
+
+        // Segment-Tracker für schnelle Richtungswechsel (ohne Subpixel-Rauschen)
+        dirAnchorX: 0,
+        dirAnchorY: 0,
+        dirAnchorTime: 0,
+        prevDirX: 0,
+        prevDirY: 0,
+        hasPrevDir: false,
+
+        // Hektik-Impuls & geglättete Dur/Moll-Überblendung [0 = Dur, 1 = Moll]
+        hecticDrive: 0,
+        minorBlend: 0,
       };
 
       // Wiederverwendbarer Vektor außerhalb der Render-Schleife (keine GC-Last)
       const _prevCamDir = new THREE.Vector3();
       const _currCamDir = new THREE.Vector3();
 
-      // Pointer-Events (funktionieren einheitlich für Maus und Touch!)
+      // Pointer-Events: Move-Listener nur während aktivem Ziehen aktiv (0 CPU bei normaler Mausbewegung)
       function onPointerDown(event) {
         if (event.button !== undefined && event.button !== 0 && event.pointerType === 'mouse') {
           return;
         }
+        const now = performance.now();
         interaction.isPointerDown = true;
         interaction.lastX = event.clientX;
         interaction.lastY = event.clientY;
-        interaction.lastTime = performance.now();
+        interaction.lastTime = now;
+        interaction.dirAnchorX = event.clientX;
+        interaction.dirAnchorY = event.clientY;
+        interaction.dirAnchorTime = now;
+        interaction.hasPrevDir = false;
         interaction.pointerNormX = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
         container.classList.add('is-dragging');
         soundEngine.ensureRunning();
+        window.addEventListener('pointermove', onPointerMove, { passive: true });
+        window.addEventListener('pointerup', onPointerUp, { passive: true });
+        window.addEventListener('pointercancel', onPointerUp, { passive: true });
       }
 
       function onPointerMove(event) {
@@ -1331,6 +1594,7 @@
 
         const now = performance.now();
         const dtMs = Math.max(4, now - interaction.lastTime);
+        const dtSec = Math.min(dtMs / 1000, 0.1);
         const dx = event.clientX - interaction.lastX;
         const dy = event.clientY - interaction.lastY;
 
@@ -1353,18 +1617,58 @@
         // Aktive Zeigergeschwindigkeit für unmittelbare Sound-Reaktion merken
         const speedMag = Math.hypot(vx, vy);
         interaction.rawSpeed = Math.max(interaction.rawSpeed, Math.min(3.5, speedMag));
+
+        // 1. Hektik durch hohe Ziehgeschwindigkeit erfassen
+        if (speedMag > 1.2) {
+          const speedExcess = THREE.MathUtils.clamp((speedMag - 1.2) / 1.45, 0, 1);
+          interaction.hecticDrive = Math.min(
+            1.6,
+            interaction.hecticDrive + speedExcess * dtSec * 3.2,
+          );
+        }
+
+        // 2. Hektik durch schnelle Richtungswechsel erfassen (erst ab 14 px Segmentlänge gegen Zittern)
+        const segDx = event.clientX - interaction.dirAnchorX;
+        const segDy = event.clientY - interaction.dirAnchorY;
+        const segDist = Math.hypot(segDx, segDy);
+        if (segDist >= 14) {
+          const ux = segDx / segDist;
+          const uy = segDy / segDist;
+          const segDt = Math.max(0.012, (now - interaction.dirAnchorTime) / 1000);
+          const segSpeed = (segDist / minDim) / segDt;
+
+          if (interaction.hasPrevDir && segSpeed > 0.38) {
+            const dot = interaction.prevDirX * ux + interaction.prevDirY * uy;
+            if (dot < 0.35) {
+              const turnSharpness = (0.35 - dot) / 1.35; // 0..1 bis zur 180°-Umkehr
+              const speedWeight = THREE.MathUtils.clamp((segSpeed - 0.35) / 1.15, 0.25, 1.25);
+              interaction.hecticDrive = Math.min(
+                1.6,
+                interaction.hecticDrive + turnSharpness * speedWeight * 0.62,
+              );
+            }
+          }
+
+          interaction.prevDirX = ux;
+          interaction.prevDirY = uy;
+          interaction.hasPrevDir = true;
+          interaction.dirAnchorX = event.clientX;
+          interaction.dirAnchorY = event.clientY;
+          interaction.dirAnchorTime = now;
+        }
       }
 
       function onPointerUp() {
         interaction.isPointerDown = false;
+        interaction.hasPrevDir = false;
         container.classList.remove('is-dragging');
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerUp);
       }
 
       const domEl = renderer.domElement;
       domEl.addEventListener('pointerdown', onPointerDown, { passive: true });
-      window.addEventListener('pointermove', onPointerMove, { passive: true });
-      window.addEventListener('pointerup', onPointerUp, { passive: true });
-      window.addEventListener('pointercancel', onPointerUp, { passive: true });
 
       // WebGL-Kontextverlust sauber abfangen
       domEl.addEventListener(
@@ -1420,13 +1724,37 @@
       });
 
       /* =====================================================================
-         8. UI-EVENT-HANDLER FÜR SOUND-AKTIVIERUNG & STUMMSCHALTEN
+         8. UI-EVENT-HANDLER FÜR SOUND, STIMMUNG (440/432 HZ) & VOLLBILD
          ===================================================================== */
       const centerCtaWrapper = document.getElementById('center-cta-wrapper');
       const soundActivateBtn = document.getElementById('sound-activate-btn');
+      const tuning440Btn = document.getElementById('tuning-440-btn');
+      const tuning432Btn = document.getElementById('tuning-432-btn');
       const audioToggleBtn = document.getElementById('audio-toggle-btn');
       const audioToggleLabel = document.getElementById('audio-toggle-label');
       const audioToggleIcon = document.getElementById('audio-toggle-icon');
+      const fullscreenToggleBtn = document.getElementById('fullscreen-toggle-btn');
+      const fullscreenToggleLabel = document.getElementById('fullscreen-toggle-label');
+      const fullscreenToggleIcon = document.getElementById('fullscreen-toggle-icon');
+
+      function syncTuningUI(hz) {
+        const is432 = hz === 432;
+        tuning440Btn.classList.toggle('is-active', !is432);
+        tuning440Btn.setAttribute('aria-pressed', String(!is432));
+        tuning432Btn.classList.toggle('is-active', is432);
+        tuning432Btn.setAttribute('aria-pressed', String(is432));
+      }
+
+      function selectTuning(hz) {
+        const nextHz = hz === 432 ? 432 : 440;
+        syncTuningUI(nextHz);
+        saveTuningHz(nextHz);
+        soundEngine.setTuning(nextHz);
+      }
+
+      syncTuningUI(initialTuningHz);
+      tuning440Btn.addEventListener('click', () => selectTuning(440));
+      tuning432Btn.addEventListener('click', () => selectTuning(432));
 
       const ICON_SOUND_ON = `
         <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
@@ -1440,13 +1768,30 @@
         <line x1="17" y1="9" x2="23" y2="15"></line>
       `;
 
+      const ICON_FULLSCREEN_ENTER = `
+        <polyline points="15 3 21 3 21 9"></polyline>
+        <polyline points="9 21 3 21 3 15"></polyline>
+        <line x1="21" y1="3" x2="14" y2="10"></line>
+        <line x1="3" y1="21" x2="10" y2="14"></line>
+      `;
+
+      const ICON_FULLSCREEN_EXIT = `
+        <polyline points="4 14 10 14 10 20"></polyline>
+        <polyline points="20 10 14 10 14 4"></polyline>
+        <line x1="14" y1="10" x2="21" y2="3"></line>
+        <line x1="3" y1="21" x2="10" y2="14"></line>
+      `;
+
       soundActivateBtn.addEventListener('click', async () => {
         try {
           await soundEngine.activate();
-          // Zentralen Button elegant ausblenden
+          // Zentralen Button elegant ausblenden und anschließend komplett aus dem Compositor nehmen
           centerCtaWrapper.classList.add('is-hidden');
           soundActivateBtn.setAttribute('tabindex', '-1');
-          // Dezenten Stummschalten-Schalter unten rechts einblenden
+          window.setTimeout(() => {
+            centerCtaWrapper.style.display = 'none';
+          }, 700);
+          // Dezenten Stummschalten-Schalter unten rechts neben dem Vollbild-Button einblenden
           audioToggleBtn.classList.add('is-visible');
         } catch (err) {
           console.error('Web Audio API konnte nicht gestartet werden:', err);
@@ -1465,12 +1810,74 @@
         audioToggleIcon.innerHTML = nextMuted ? ICON_SOUND_OFF : ICON_SOUND_ON;
       });
 
+      // Vollbild-Umschaltung (nur über den Button; alle UI-Elemente bleiben sichtbar)
+      function getFullscreenElement() {
+        return document.fullscreenElement || document.webkitFullscreenElement || null;
+      }
+
+      function isFullscreenSupported() {
+        const root = document.documentElement;
+        return Boolean(
+          document.fullscreenEnabled ||
+            document.webkitFullscreenEnabled ||
+            root.requestFullscreen ||
+            root.webkitRequestFullscreen,
+        );
+      }
+
+      function syncFullscreenUI() {
+        const isFullscreen = Boolean(getFullscreenElement());
+        fullscreenToggleBtn.setAttribute('aria-pressed', String(isFullscreen));
+        fullscreenToggleBtn.setAttribute(
+          'aria-label',
+          isFullscreen ? 'Vollbild beenden' : 'Vollbild aktivieren',
+        );
+        fullscreenToggleLabel.textContent = isFullscreen ? 'Beenden' : 'Vollbild';
+        fullscreenToggleIcon.innerHTML = isFullscreen
+          ? ICON_FULLSCREEN_EXIT
+          : ICON_FULLSCREEN_ENTER;
+        updateResponsiveCamera(false);
+        window.setTimeout(() => updateResponsiveCamera(false), 90);
+      }
+
+      if (!isFullscreenSupported()) {
+        fullscreenToggleBtn.classList.add('is-unsupported');
+      } else {
+        fullscreenToggleBtn.addEventListener('click', async () => {
+          try {
+            if (getFullscreenElement()) {
+              if (document.exitFullscreen) {
+                await document.exitFullscreen();
+              } else if (document.webkitExitFullscreen) {
+                document.webkitExitFullscreen();
+              }
+            } else {
+              const root = document.documentElement;
+              if (root.requestFullscreen) {
+                await root.requestFullscreen();
+              } else if (root.webkitRequestFullscreen) {
+                root.webkitRequestFullscreen();
+              }
+            }
+          } catch (err) {
+            console.warn('Vollbildmodus konnte nicht umgeschaltet werden:', err);
+          }
+        });
+
+        document.addEventListener('fullscreenchange', syncFullscreenUI);
+        document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
+      }
+
       /* =====================================================================
-         9. ANIMATIONSSCHLEIFE (MIT SOFTWARE-WEBGL-SCHUTZ & EXPONENTIELLER DÄMPFUNG)
+         9. ADAPTIVE ANIMATIONSSCHLEIFE (FPS-CAP, TAB-PAUSE & SOFTWARE-WEBGL-SCHUTZ)
+         Begrenzt 90/120/144-Hz-Displays auf effiziente 45-60 FPS und pausiert
+         Render-Loop & Audio automatisch, sobald der Tab im Hintergrund ist.
          ===================================================================== */
       const clock = new THREE.Clock();
       let frameId = 0;
       let elapsedTime = 0;
+      let lastRenderMs = 0;
+      let isPaused = document.hidden;
 
       // Grundrotation (sehr langsame, ruhige, schwebende Drehung im Ruhezustand)
       const BASE_ROT_Y = prefersReducedMotion ? 0.04 : 0.14;
@@ -1511,7 +1918,24 @@
         window.clearTimeout(frameId);
       }
 
-      function tick() {
+      function tick(nowMs = performance.now()) {
+        if (isPaused) return;
+
+        // Adaptives FPS-Limit: 60 FPS bei Interaktion, ruhige 45 FPS im Leerlauf
+        // (verhindert unnötige 120/144-Hz-Dauerlast auf modernen Smartphones & Laptops)
+        if (!isSoftwareGl) {
+          const isActive =
+            interaction.isPointerDown ||
+            interaction.energy > 0.015 ||
+            interaction.minorBlend > 0.015;
+          const minFrameInterval = isActive ? 15.5 : 21.5;
+          if (nowMs - lastRenderMs < minFrameInterval) {
+            frameId = window.requestAnimationFrame(tick);
+            return;
+          }
+          lastRenderMs = nowMs;
+        }
+
         // Delta begrenzen, damit nach Tab-Wechsel keine Sprünge entstehen
         const dt = Math.min(clock.getDelta(), 0.05);
         elapsedTime += dt;
@@ -1530,6 +1954,7 @@
         interaction.extraVelY = THREE.MathUtils.damp(interaction.extraVelY, 0, dampingLambda, dt);
         interaction.extraVelX = THREE.MathUtils.damp(interaction.extraVelX, 0, dampingLambda, dt);
         interaction.rawSpeed = THREE.MathUtils.damp(interaction.rawSpeed, 0, 5.5, dt);
+        interaction.hecticDrive = THREE.MathUtils.damp(interaction.hecticDrive, 0, 0.55, dt);
 
         // 3. Knoten-Rotation & sanftes Schweben im Raum
         knotGroup.rotation.y += (BASE_ROT_Y + interaction.extraVelY) * dt;
@@ -1538,7 +1963,7 @@
         const floatAmplitude = prefersReducedMotion ? 0.03 : 0.13;
         knotGroup.position.y = Math.sin(elapsedTime * 0.72) * floatAmplitude;
 
-        // 4. Gesamte Interaktions-Energie berechnen [0..1]
+        // 4. Gesamte Interaktions-Energie [0..1] & Dur/Moll-Stimmung [0..1] berechnen
         const spinMomentum = Math.hypot(interaction.extraVelX, interaction.extraVelY);
         const targetEnergy = THREE.MathUtils.clamp(
           camAngularSpeed * 0.34 + spinMomentum * 0.22 + interaction.rawSpeed * 0.28,
@@ -1553,25 +1978,42 @@
           dt,
         );
 
+        // Hohe Geschwindigkeit, schneller Schwung oder schnelle Richtungswechsel -> Moll,
+        // ruhiges und achtsames Bewegen -> sanftes Überblenden zurück in Dur
+        const fastSpinDrive = THREE.MathUtils.clamp((spinMomentum - 1.9) / 2.6, 0, 1);
+        const fastOrbitDrive = THREE.MathUtils.clamp((camAngularSpeed - 1.7) / 2.2, 0, 1);
+        const hecticLevel = Math.max(
+          interaction.hecticDrive,
+          fastSpinDrive * 0.95,
+          fastOrbitDrive * 0.9,
+        );
+        const targetMinorBlend = THREE.MathUtils.smoothstep(hecticLevel, 0.28, 0.92);
+        const harmonyLambda = targetMinorBlend > interaction.minorBlend ? 0.85 : 0.42;
+        interaction.minorBlend = THREE.MathUtils.damp(
+          interaction.minorBlend,
+          targetMinorBlend,
+          harmonyLambda,
+          dt,
+        );
+
         // 5. Endloser Farbfluss-Shader entlang des Knotens fortschreiben
-        // Beschleunigt subtil mit der Interaktions-Energie
         const currentFlowSpeed = BASE_FLOW_SPEED + interaction.energy * 0.22;
         knotShaderUniforms.uTime.value = elapsedTime;
         knotShaderUniforms.uFlowPhase.value =
           (knotShaderUniforms.uFlowPhase.value + currentFlowSpeed * dt) % 1000.0;
         knotShaderUniforms.uEnergy.value = interaction.energy;
 
-        // Hinteres Licht-Halo atmet dezent mit der Energie
-        glowSpriteMaterial.opacity = 0.34 + interaction.energy * 0.34;
-        const glowScale = 7.2 + interaction.energy * 1.2 + Math.sin(elapsedTime * 0.8) * 0.22;
-        centerGlowSprite.scale.set(glowScale, glowScale, 1);
-
         // 6. Partikel sanft bewegen
         particleMaterial.uniforms.uTime.value = elapsedTime;
         particles.rotation.y = elapsedTime * 0.012;
 
-        // 7. Web Audio API Klanglandschaft live an die Bewegung koppeln
-        soundEngine.update(interaction.energy, interaction.pointerNormX, interaction.isPointerDown);
+        // 7. Web Audio API Klanglandschaft live an Bewegung & Dur/Moll-Stimmung koppeln
+        soundEngine.update(
+          interaction.energy,
+          interaction.pointerNormX,
+          interaction.isPointerDown,
+          interaction.minorBlend,
+        );
 
         // 8. Szene rendern
         renderer.render(scene, camera);
@@ -1584,9 +2026,22 @@
       }
 
       function startLoop() {
+        if (isPaused) return;
         clock.getDelta();
+        lastRenderMs = 0;
         tick();
       }
+
+      // Automatische Pause im Hintergrund-Tab (spart 100 % CPU & Akku)
+      document.addEventListener('visibilitychange', () => {
+        isPaused = document.hidden;
+        soundEngine.setBackgroundPaused(isPaused);
+        if (isPaused) {
+          cancelLoop();
+        } else {
+          startLoop();
+        }
+      });
 
       startLoop();
 
@@ -1600,8 +2055,7 @@
         knotMaterial.dispose();
         particleGeometry.dispose();
         particleMaterial.dispose();
-        glowTexture.dispose();
-        glowSpriteMaterial.dispose();
+        bgTexture.dispose();
         envRenderTarget.dispose();
         renderer.dispose();
       });
