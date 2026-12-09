@@ -698,16 +698,13 @@
           this.isInitialized = false;
           this.isMuted = false;
 
-          // Kammerton-Stimmung (440 Hz Standard oder 432 Hz)
+          // Kammerton-Stimmung (440 Hz Standard oder 432 Hz, sanftes Gleiten über globalen Detune-Bus)
           this.tuningHz = initialTuningHz === 432 ? 432 : 440;
-          this.activeTuningRatio = this.tuningHz / 440;
-          this.isSwitchingTuning = false;
-          this.tuningSwitchTimer = 0;
-          this.lastPitchLift = 1;
+          this.tuning432Cents = 1200 * Math.log2(432 / 440); // exakt -31,767 Cent
+          this.tuningDetuneSource = null;
 
           // Audio-Knoten-Referenzen
           this.masterGain = null;
-          this.tuningFadeGain = null;
           this.ambientFilter = null;
           this.ambientGain = null;
           this.shimmerFilter = null;
@@ -717,11 +714,10 @@
           this.dryBus = null;
           this.reverbSendGain = null;
 
-          // Oszillator-Referenzen für Stimmungsumschaltung & Modulation
-          this.droneVoices = [];
+          // Oszillator-Referenzen für dynamische Tonhöhenmodulation
           this.shimmerVoices = [];
 
-          // 2-Oktaven-Oberton-Skalen (D4 bis D6, Basis A4 = 440 Hz, skaliert mit activeTuningRatio)
+          // 2-Oktaven-Oberton-Skalen (D4 bis D6, Basis A4 = 440 Hz; Stimmung gleitet über tuningDetuneSource)
           // D-Dur (ruhig/achtsam), neutrale Dsus2-Brücke (Übergang), D-Moll (schnell/hektisch)
           this.majorChimeScale = [
             293.66, 329.63, 369.99, 440.0, 493.88, 554.37,
@@ -827,8 +823,13 @@
             compressor.attack.setValueAtTime(0.02, now);
             compressor.release.setValueAtTime(0.25, now);
 
-            this.tuningFadeGain = this.ctx.createGain();
-            this.tuningFadeGain.gain.setValueAtTime(1.0, now);
+            // Globaler Stimmungs-Steuerknoten (Cent-Versatz für stufenloses 440 <-> 432 Hz Gleiten)
+            this.tuningDetuneSource = this.ctx.createConstantSource();
+            this.tuningDetuneSource.offset.setValueAtTime(
+              this.tuningHz === 432 ? this.tuning432Cents : 0,
+              now,
+            );
+            this.tuningDetuneSource.start(now);
 
             this.masterGain = this.ctx.createGain();
             this.masterGain.gain.setValueAtTime(0.0001, now);
@@ -843,8 +844,7 @@
 
             dryBus.connect(compressor);
             this.createLightweightReverb(this.ctx, reverbSendGain, compressor, now);
-            compressor.connect(this.tuningFadeGain);
-            this.tuningFadeGain.connect(this.masterGain);
+            compressor.connect(this.masterGain);
             this.masterGain.connect(this.ctx.destination);
 
             this.dryBus = dryBus;
@@ -885,13 +885,13 @@
               const osc = this.ctx.createOscillator();
               const voiceGain = this.ctx.createGain();
               osc.type = voice.type;
-              osc.frequency.setValueAtTime(voice.freq * this.activeTuningRatio, now);
+              osc.frequency.setValueAtTime(voice.freq, now);
               osc.detune.setValueAtTime(voice.detune, now);
+              this.tuningDetuneSource.connect(osc.detune);
               voiceGain.gain.setValueAtTime(voice.gain, now);
               osc.connect(voiceGain);
               voiceGain.connect(this.ambientFilter);
               osc.start(now);
-              this.droneVoices.push({ osc, baseFreq: voice.freq });
             }
 
             // --- SCHICHT B: INTERAKTIVER SCHIMMER & HARMONISCHE OBERTÖNE (DUR <-> MOLL) ---
@@ -934,8 +934,9 @@
                 : null;
 
               osc.type = spec.type;
-              osc.frequency.setValueAtTime(spec.freq * this.activeTuningRatio, now);
+              osc.frequency.setValueAtTime(spec.freq, now);
               osc.detune.setValueAtTime(spec.detune, now);
+              this.tuningDetuneSource.connect(osc.detune);
               voiceGain.gain.setValueAtTime(spec.gain, now);
 
               osc.connect(voiceGain);
@@ -1010,61 +1011,29 @@
         }
 
         /**
-         * Wendet die aktive Kammerton-Stimmung sofort auf alle laufenden Oszillatoren an.
-         */
-        applyOscillatorTuning(atTime) {
-          for (const voice of this.droneVoices) {
-            voice.osc.frequency.cancelScheduledValues(atTime);
-            voice.osc.frequency.setValueAtTime(voice.baseFreq * this.activeTuningRatio, atTime);
-          }
-          for (const voice of this.shimmerVoices) {
-            voice.osc.frequency.cancelScheduledValues(atTime);
-            voice.osc.frequency.setValueAtTime(
-              voice.baseFreq * this.activeTuningRatio * this.lastPitchLift,
-              atTime,
-            );
-          }
-        }
-
-        /**
-         * Schaltet die Stimmung zwischen 440 Hz und 432 Hz um.
-         * Bei laufendem Ton wird kurz und weich aus- und in der neuen Stimmung wieder eingeblendet.
+         * Stimmt alle aktiven Klangschichten (Ambient-Pad, Schimmer sowie laufende und neue
+         * Melodietöne) ohne Lautstärkeloch in einem sanften ~1,5-2-Sekunden-Gleiten um.
          */
         setTuning(hz) {
           const nextHz = hz === 432 ? 432 : 440;
           if (nextHz === this.tuningHz) return;
           this.tuningHz = nextHz;
-          window.clearTimeout(this.tuningSwitchTimer);
 
-          if (!this.isInitialized || !this.ctx) {
-            this.activeTuningRatio = nextHz / 440;
-            return;
-          }
-
-          if (this.isMuted || this.ctx.state !== 'running') {
-            this.isSwitchingTuning = false;
-            this.activeTuningRatio = nextHz / 440;
-            this.applyOscillatorTuning(this.ctx.currentTime);
-            this.tuningFadeGain.gain.cancelScheduledValues(this.ctx.currentTime);
-            this.tuningFadeGain.gain.setValueAtTime(1.0, this.ctx.currentTime);
+          if (!this.isInitialized || !this.ctx || !this.tuningDetuneSource) {
             return;
           }
 
           const now = this.ctx.currentTime;
-          this.isSwitchingTuning = true;
-          this.tuningFadeGain.gain.cancelScheduledValues(now);
-          this.tuningFadeGain.gain.setTargetAtTime(0.0001, now, 0.055);
+          const targetCents = nextHz === 432 ? this.tuning432Cents : 0;
+          this.tuningDetuneSource.offset.cancelScheduledValues(now);
 
-          this.tuningSwitchTimer = window.setTimeout(() => {
-            this.activeTuningRatio = this.tuningHz / 440;
-            this.isSwitchingTuning = false;
-            if (!this.ctx) return;
+          if (this.isMuted || this.ctx.state !== 'running') {
+            this.tuningDetuneSource.offset.setValueAtTime(targetCents, now);
+            return;
+          }
 
-            const t = this.ctx.currentTime;
-            this.applyOscillatorTuning(t);
-            this.tuningFadeGain.gain.cancelScheduledValues(t);
-            this.tuningFadeGain.gain.setTargetAtTime(1.0, t, 0.11);
-          }, 250);
+          // Zeitkonstante 0,46 s -> ~95 % nach 1,4 s, ~98,2 % nach 1,85 s (natürliches, weiches Gleiten)
+          this.tuningDetuneSource.offset.setTargetAtTime(targetCents, now, 0.46);
         }
 
         /**
@@ -1106,17 +1075,10 @@
             this.shimmerGain.gain.setTargetAtTime(targetShimmerGain, now, gainTimeConst);
             this.shimmerFilter.frequency.setTargetAtTime(targetShimmerCutoff, now, 0.16);
 
-            // 3. Sehr subtile Lebendigkeit bei höherem Tempo (hält Dur/Moll rein gestimmt)
+            // 3. Sehr subtile Lebendigkeit bei höherem Tempo (hält Dur/Moll & Stimmungs-Gleiten rein)
             const pitchLift = 1 + curved * 0.006;
-            this.lastPitchLift = pitchLift;
-            if (!this.isSwitchingTuning) {
-              for (const voice of this.shimmerVoices) {
-                voice.osc.frequency.setTargetAtTime(
-                  voice.baseFreq * this.activeTuningRatio * pitchLift,
-                  now,
-                  0.22,
-                );
-              }
+            for (const voice of this.shimmerVoices) {
+              voice.osc.frequency.setTargetAtTime(voice.baseFreq * pitchLift, now, 0.22);
             }
           }
 
@@ -1133,7 +1095,6 @@
           // 5. Bei ruhiger wie auch schneller Bewegung melodische Oberton-Impulse auslösen
           const minInterval = 0.52 - Math.pow(clamped, 1.15) * 0.28;
           if (
-            !this.isSwitchingTuning &&
             clamped > 0.16 &&
             this.activeChimes < this.maxActiveChimes &&
             now - this.lastChimeTime > minInterval
@@ -1235,7 +1196,7 @@
 
           const noteIdx = this.selectMelodyNoteIndex(activeScale.length, intensity, motion);
           const registerRatio = activeScale.length > 1 ? noteIdx / (activeScale.length - 1) : 0.5;
-          const freq = activeScale[noteIdx] * this.activeTuningRatio;
+          const freq = activeScale[noteIdx];
 
           const osc = this.ctx.createOscillator();
           const overtone = this.ctx.createOscillator();
@@ -1249,6 +1210,12 @@
           overtone.type = 'sine';
           overtone.frequency.setValueAtTime(freq * 2.0, now);
           overtoneGain.gain.setValueAtTime(0.12 + registerRatio * 0.13, now);
+
+          // An globalen Stimmungs-Bus koppeln, damit auch ausklingende Töne sanft mitgleiten
+          if (this.tuningDetuneSource) {
+            this.tuningDetuneSource.connect(osc.detune);
+            this.tuningDetuneSource.connect(overtone.detune);
+          }
 
           // Knackfreie Hüllkurve: startet bei exakt 0 und endet bei exakt 0 vor osc.stop()
           const peak = Math.min(0.105, 0.024 + intensity * 0.08);
@@ -1279,6 +1246,10 @@
           osc.onended = () => {
             this.activeChimes = Math.max(0, this.activeChimes - 1);
             try {
+              if (this.tuningDetuneSource) {
+                this.tuningDetuneSource.disconnect(osc.detune);
+                this.tuningDetuneSource.disconnect(overtone.detune);
+              }
               osc.disconnect();
               overtone.disconnect();
               overtoneGain.disconnect();
